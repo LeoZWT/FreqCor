@@ -37,6 +37,7 @@ class PlotRegistryTests(unittest.TestCase):
         }
         core_cospectral_families = {"PLOT_HH", "PLOT_INDIVIDUAL", "PLOT_MEAN_COSP"}
         tf_supported_cospectra = {"w_co2", "w_h2o"}
+        cf_lut_supported_cospectra = {"w_co2", "w_h2o", "w_o3", "w_ch4", "w_n2o"}
 
         self.assertEqual(expected_spectral | expected_cospectral, set(PLOT_VARIABLES))
 
@@ -54,10 +55,15 @@ class PlotRegistryTests(unittest.TestCase):
             expected_families = set(core_cospectral_families)
             if name in tf_supported_cospectra:
                 expected_families.add("PLOT_TF")
+            if name in cf_lut_supported_cospectra:
+                expected_families.update({"PLOT_CF", "PLOT_LUT"})
             self.assertEqual(expected_families, variable["families"])
             self.assertEqual(name, variable["filename_label"])
             self.assertEqual(expected_source_columns[name], variable["source_column"])
             self.assertIn("display_label", variable)
+
+        self.assertNotIn("PLOT_CF", get_plot_variable("w_u")["families"])
+        self.assertNotIn("PLOT_LUT", get_plot_variable("w_ts")["families"])
 
         self.assertEqual("CO2", get_plot_variable("co2")["display_label"])
         self.assertEqual("wCO2", get_plot_variable("w_co2")["display_label"])

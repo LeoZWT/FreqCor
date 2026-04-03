@@ -32,6 +32,14 @@ class PlotConfigTests(unittest.TestCase):
             [PLOT_TF]
             enabled = 0
             cospectral_vars = w_co2, w_h2o
+
+            [PLOT_CF]
+            enabled = 1
+            cospectral_vars = w_co2, w_h2o, w_ch4
+
+            [PLOT_LUT]
+            enabled = 1
+            cospectral_vars = w_co2, w_h2o, w_ch4
             """
         )
 
@@ -43,6 +51,8 @@ class PlotConfigTests(unittest.TestCase):
         self.assertEqual([], plan["PLOT_MEAN_COSP"]["cospectral_vars"])
         self.assertEqual(1, plan["PLOT_MEAN_COSP"]["enabled"])
         self.assertEqual(1, plan["PLOT_FILTERING"]["enabled"])
+        self.assertEqual(["w_co2", "w_h2o", "w_ch4"], plan["PLOT_CF"]["cospectral_vars"])
+        self.assertEqual(["w_co2", "w_h2o", "w_ch4"], plan["PLOT_LUT"]["cospectral_vars"])
         self.assertEqual([], plan["warnings"])
 
     def test_mode_mismatch_returns_warning_objects(self):

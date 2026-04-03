@@ -6,6 +6,8 @@ from types import MappingProxyType
 SPECTRAL_FAMILIES = {"PLOT_HH", "PLOT_INDIVIDUAL", "PLOT_MEAN_COSP"}
 COSPECTRAL_FAMILIES = set(SPECTRAL_FAMILIES)
 TF_SUPPORTED_COSPECTRAL_FAMILIES = COSPECTRAL_FAMILIES | {"PLOT_TF"}
+CF_LUT_SUPPORTED_COSPECTRAL_FAMILIES = COSPECTRAL_FAMILIES | {"PLOT_CF", "PLOT_LUT"}
+TF_AND_CF_LUT_SUPPORTED_GAS_COSPECTRAL_FAMILIES = CF_LUT_SUPPORTED_COSPECTRAL_FAMILIES | {"PLOT_TF"}
 
 
 def _build_entry(name, mode, display_label, families):
@@ -37,11 +39,11 @@ def _build_plot_variables():
         "w_u": _build_entry("w_u", "cospectral", "wu", COSPECTRAL_FAMILIES),
         "w_v": _build_entry("w_v", "cospectral", "wv", COSPECTRAL_FAMILIES),
         "w_ts": _build_entry("w_ts", "cospectral", "wTs", COSPECTRAL_FAMILIES),
-        "w_co2": _build_entry("w_co2", "cospectral", "wCO2", TF_SUPPORTED_COSPECTRAL_FAMILIES),
-        "w_h2o": _build_entry("w_h2o", "cospectral", "wH2O", TF_SUPPORTED_COSPECTRAL_FAMILIES),
-        "w_o3": _build_entry("w_o3", "cospectral", "wO3", COSPECTRAL_FAMILIES),
-        "w_ch4": _build_entry("w_ch4", "cospectral", "wCH4", COSPECTRAL_FAMILIES),
-        "w_n2o": _build_entry("w_n2o", "cospectral", "wN2O", COSPECTRAL_FAMILIES),
+        "w_co2": _build_entry("w_co2", "cospectral", "wCO2", TF_AND_CF_LUT_SUPPORTED_GAS_COSPECTRAL_FAMILIES),
+        "w_h2o": _build_entry("w_h2o", "cospectral", "wH2O", TF_AND_CF_LUT_SUPPORTED_GAS_COSPECTRAL_FAMILIES),
+        "w_o3": _build_entry("w_o3", "cospectral", "wO3", CF_LUT_SUPPORTED_COSPECTRAL_FAMILIES),
+        "w_ch4": _build_entry("w_ch4", "cospectral", "wCH4", CF_LUT_SUPPORTED_COSPECTRAL_FAMILIES),
+        "w_n2o": _build_entry("w_n2o", "cospectral", "wN2O", CF_LUT_SUPPORTED_COSPECTRAL_FAMILIES),
     }
 
 

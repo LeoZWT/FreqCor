@@ -1,5 +1,14 @@
+import sys
 import unittest
+from pathlib import Path
 
+
+SRC_DIR = Path(__file__).resolve().parents[1] / "src"
+
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+import FREQCOR_plot_registry as registry_module
 from FREQCOR_plot_registry import PLOT_VARIABLES, get_plot_variable
 
 
@@ -58,6 +67,20 @@ class PlotRegistryTests(unittest.TestCase):
         self.assertIn("w_ts", PLOT_VARIABLES)
         self.assertEqual(get_plot_variable("co2")["mode"], "spectral")
         self.assertEqual(get_plot_variable("w_co2")["mode"], "cospectral")
+
+    def test_registry_entries_are_read_only_for_callers(self):
+        variable = get_plot_variable("co2")
+
+        with self.assertRaises(TypeError):
+            variable["mode"] = "cospectral"
+
+        self.assertIsInstance(variable["families"], frozenset)
+
+        with self.assertRaises(TypeError):
+            PLOT_VARIABLES["co2"] = variable
+
+    def test_registry_does_not_expose_a_mutable_backing_store(self):
+        self.assertFalse(hasattr(registry_module, "_PLOT_VARIABLES"))
 
 
 if __name__ == "__main__":

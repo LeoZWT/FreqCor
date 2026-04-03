@@ -28,16 +28,6 @@ FAMILY_TO_LEGACY_FLAG = {
     "PLOT_LUT": "plot_aux",
 }
 
-FAMILY_ALLOWED_LISTS = {
-    "PLOT_HH": {"spectral_vars", "cospectral_vars"},
-    "PLOT_INDIVIDUAL": {"cospectral_vars"},
-    "PLOT_MEAN_COSP": {"cospectral_vars"},
-    "PLOT_TF": {"cospectral_vars"},
-    "PLOT_FILTERING": set(),
-    "PLOT_CF": {"cospectral_vars"},
-    "PLOT_LUT": {"cospectral_vars"},
-}
-
 
 class PlotConfigWarning(UserWarning):
     """Warning emitted when a declared plot variable is semantically inconsistent."""
@@ -69,20 +59,6 @@ def _parse_legacy_plot_flags(config):
     return parsed
 
 
-def _normalize_mode(mode):
-    if mode is None:
-        return None
-
-    normalized = str(mode).strip().lower()
-    if not normalized:
-        return None
-    if normalized not in {"spectral", "cospectral"}:
-        raise ValueError(
-            "mode must be one of: spectral, cospectral"
-        )
-    return normalized
-
-
 def _parse_csv_list(raw_value):
     variables = []
     if raw_value is None:
@@ -108,7 +84,7 @@ def _build_warning(message, *, source_file, section_name, variable_name):
     )
 
 
-def _validate_variables(section_name, key_name, variables, warnings_out, *, check_mode=True):
+def _validate_variables(section_name, key_name, variables, warnings_out):
     validated = []
     for variable_name in variables:
         try:
@@ -118,48 +94,27 @@ def _validate_variables(section_name, key_name, variables, warnings_out, *, chec
                 f"Unknown plot variable {variable_name!r} in section {section_name}"
             ) from exc
 
-        validated.append(variable_name)
-
-        if not check_mode:
-            continue
-
+        issues = []
         if key_name == "spectral_vars" and variable["mode"] != "spectral":
-            warnings_out.append(
-                _build_warning(
-                    (
-                        f"{section_name}.{key_name}: variable {variable_name!r} "
-                        "is not a spectral variable"
-                    ),
-                    source_file=__file__,
-                    section_name=section_name,
-                    variable_name=variable_name,
-                )
-            )
+            issues.append("is not a spectral variable")
         elif key_name == "cospectral_vars" and variable["mode"] != "cospectral":
-            warnings_out.append(
-                _build_warning(
-                    (
-                        f"{section_name}.{key_name}: variable {variable_name!r} "
-                        "is not a cospectral variable"
-                    ),
-                    source_file=__file__,
-                    section_name=section_name,
-                    variable_name=variable_name,
-                )
-            )
+            issues.append("is not a cospectral variable")
 
         if section_name not in variable["families"]:
+            issues.append("is not compatible with this plot family")
+
+        if issues:
             warnings_out.append(
                 _build_warning(
-                    (
-                        f"{section_name}.{key_name}: variable {variable_name!r} "
-                        "is not compatible with this plot family"
-                    ),
+                    f"{section_name}.{key_name}: variable {variable_name!r} " + "; ".join(issues),
                     source_file=__file__,
                     section_name=section_name,
                     variable_name=variable_name,
                 )
             )
+            continue
+
+        validated.append(variable_name)
 
     return validated
 
@@ -177,58 +132,14 @@ def _parse_family_section(config, family_name, legacy_enabled, warnings_out):
 
         parsed_spectral_vars = _parse_csv_list(section.get("spectral_vars"))
         parsed_cospectral_vars = _parse_csv_list(section.get("cospectral_vars"))
-        spectral_vars = parsed_spectral_vars
-        cospectral_vars = parsed_cospectral_vars
-
-        if "spectral_vars" in section and "spectral_vars" not in FAMILY_ALLOWED_LISTS[family_name]:
-            _validate_variables(
-                family_name,
-                "spectral_vars",
-                parsed_spectral_vars,
-                warnings_out,
-                check_mode=False,
-            )
-            for variable_name in parsed_spectral_vars:
-                warnings_out.append(
-                    _build_warning(
-                        (
-                            f"{family_name}.spectral_vars: variable {variable_name!r} "
-                            "is incompatible with this plot family"
-                        ),
-                        source_file=__file__,
-                        section_name=family_name,
-                        variable_name=variable_name,
-                    )
-                )
-        elif parsed_spectral_vars:
+        if parsed_spectral_vars:
             spectral_vars = _validate_variables(
                 family_name,
                 "spectral_vars",
                 parsed_spectral_vars,
                 warnings_out,
             )
-
-        if "cospectral_vars" in section and "cospectral_vars" not in FAMILY_ALLOWED_LISTS[family_name]:
-            _validate_variables(
-                family_name,
-                "cospectral_vars",
-                parsed_cospectral_vars,
-                warnings_out,
-                check_mode=False,
-            )
-            for variable_name in parsed_cospectral_vars:
-                warnings_out.append(
-                    _build_warning(
-                        (
-                            f"{family_name}.cospectral_vars: variable {variable_name!r} "
-                            "is incompatible with this plot family"
-                        ),
-                        source_file=__file__,
-                        section_name=family_name,
-                        variable_name=variable_name,
-                    )
-                )
-        elif parsed_cospectral_vars:
+        if parsed_cospectral_vars:
             cospectral_vars = _validate_variables(
                 family_name,
                 "cospectral_vars",

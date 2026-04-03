@@ -7,6 +7,7 @@ import FREQCOR_plot as fqplt
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from FREQCOR_plot_dispatch import dispatch_plot_requests, merge_dispatch_summary
 
 class FREQCORLUTCFError(Exception):
     """Exception raised for errors in `FREQCOR_LUT_CF`."""
@@ -16,9 +17,56 @@ class FREQCORLUTCFError(Exception):
 
 _AV_IDEALS_CACHE = {}
 
+
+def _lut_cf_target_variable(gss):
+    if gss == 2:
+        return {
+            'name': 'w_h2o',
+            'mode': 'cospectral',
+            'display_label': 'wH2O',
+            'filename_label': 'w_h2o',
+        }
+    return {
+        'name': 'w_co2',
+        'mode': 'cospectral',
+        'display_label': 'wCO2',
+        'filename_label': 'w_co2',
+    }
+
+
+def render_lut_cf_plot(*, gss, plot, outputpath, stability_label, all_data_cf, family_name, mode_name, variable_entry, file_tag, family_request):
+    target_variable = _lut_cf_target_variable(gss)
+    if mode_name != 'cospectral':
+        return {
+            'status': 'skipped',
+            'reason': 'unsupported',
+            'message': f'{family_name} currently supports only cospectral variables in LUT_CF',
+        }
+    if variable_entry['name'] != target_variable['name']:
+        return {
+            'status': 'skipped',
+            'reason': 'unsupported',
+            'message': (
+                f'{family_name} in LUT_CF currently supports only the active '
+                f'target variable {target_variable["name"]}'
+            ),
+        }
+
+    fqplt.plot_u_cf(
+        all_data_cf,
+        gss,
+        plot,
+        outputpath,
+        stability_label,
+        file_tag=file_tag,
+        variable_meta=variable_entry,
+        display_label=variable_entry.get('display_label'),
+    )
+    return {'status': 'rendered'}
+
 def FREQCOR_LUT_CF(Icos_CF, nspec, sts, gss, WS, Zeta, WD, meteo_df, LUT_cof, 
                    classnum, classnumCF, nfreq, freq, freqn, sps, 
-                   tf_sonic, tf_peltola, outputpath, plot, massman_coef, run_tag):
+                   tf_sonic, tf_peltola, outputpath, plot, massman_coef, run_tag, resolved_plot_sections=None, plot_warning_summary=None):
     """
     Build the correction factor (CF) look-up table.
 
@@ -88,6 +136,7 @@ def FREQCOR_LUT_CF(Icos_CF, nspec, sts, gss, WS, Zeta, WD, meteo_df, LUT_cof,
 
     if not run_tag:
         raise ValueError("run_tag is required for output naming")
+    target_variable = _lut_cf_target_variable(gss)
     stability=['unst','st']
     print('  Stability class: ' + stability[sts-1] + 'able. Computing spectral correction factors')
     cols = ['CFL_M','CFL_L','CFL_H','CFG_M','CFG_L','CFG_H']
@@ -401,13 +450,40 @@ def FREQCOR_LUT_CF(Icos_CF, nspec, sts, gss, WS, Zeta, WD, meteo_df, LUT_cof,
     run_suffix = run_tag
 
     # Plot CF as function of WS
-    if plot[2]==1:
+    if resolved_plot_sections is not None and 'PLOT_CF' in resolved_plot_sections:
+        dispatch_summary = dispatch_plot_requests(
+            {'PLOT_CF': resolved_plot_sections['PLOT_CF']},
+            run_tag=f"{stability[sts-1]}__{run_suffix}",
+            plot_handlers={
+                'PLOT_CF': lambda **kwargs: render_lut_cf_plot(
+                    gss=gss,
+                    plot=plot,
+                    outputpath=outputpath,
+                    stability_label=stability[sts-1],
+                    all_data_cf=all_data_cf,
+                    **kwargs,
+                )
+            },
+        )
+        merge_dispatch_summary(plot_warning_summary, dispatch_summary)
+    elif plot[2]==1:
         file_tag = None
         if gss == 2:
             file_tag = f"5_CF_vs_ws__h2o__{stability[sts-1]}__{run_suffix}"
         else:
             file_tag = f"5_CF_vs_ws__{stability[sts-1]}__{run_suffix}"
-        fqplt.plot_u_cf(all_data_cf, gss, plot, outputpath, stability[sts-1], file_tag=file_tag)
+        render_lut_cf_plot(
+            gss=gss,
+            plot=plot,
+            outputpath=outputpath,
+            stability_label=stability[sts-1],
+            all_data_cf=all_data_cf,
+            family_name='PLOT_CF',
+            mode_name='cospectral',
+            variable_entry=target_variable,
+            file_tag=file_tag,
+            family_request={},
+        )
         
     # Average Kaimal and Massman cospectra computation and plotting
     if not(np.isnan(massman_coef).all()):

@@ -24,7 +24,55 @@ def _single_plot_fontsizes():
         'legend_fs': 11,
     }
 
-def plot_TF_unified(fun1, fun2, x, y, cofmat, denoising, plot, outputpath, norm_range, j_class=None, jrh_class=None, hh_name=None, pause=3, gas_type='co2', all_classes_data=None, file_tag=None):
+
+def _resolve_variable_display_label(*, gas_type=None, variable_meta=None, display_label=None):
+    if display_label:
+        return display_label
+    if variable_meta:
+        return variable_meta.get('display_label') or variable_meta.get('name')
+
+    gas_label_map = {
+        'co2': 'CO2',
+        'h2o': 'H2O',
+        'o3': 'O3',
+        'ch4': 'CH4',
+        'n2o': 'N2O',
+    }
+    normalized = str(gas_type).strip().lower()
+    if normalized in gas_label_map:
+        return gas_label_map[normalized]
+    return str(gas_type).strip() if gas_type is not None else 'Variable'
+
+
+def _resolve_plot_mode(*, variable_meta=None, mode_name=None, fallback='cospectral'):
+    if mode_name:
+        return mode_name
+    if variable_meta:
+        return variable_meta.get('mode', fallback)
+    return fallback
+
+
+def _mean_plot_descriptor(*, variable_meta=None, display_label=None, gas_type=None, mode_name=None):
+    resolved_mode = _resolve_plot_mode(variable_meta=variable_meta, mode_name=mode_name)
+    resolved_label = _resolve_variable_display_label(
+        gas_type=gas_type,
+        variable_meta=variable_meta,
+        display_label=display_label,
+    )
+    if resolved_mode == 'spectral':
+        return {
+            'title_noun': 'spectra',
+            'y_label': 'sp/var',
+            'resolved_label': resolved_label,
+        }
+    return {
+        'title_noun': '(co)spectra',
+        'y_label': '(co)sp/(co)var',
+        'resolved_label': resolved_label,
+    }
+
+
+def plot_TF_unified(fun1, fun2, x, y, cofmat, denoising, plot, outputpath, norm_range, j_class=None, jrh_class=None, hh_name=None, pause=3, gas_type='co2', all_classes_data=None, file_tag=None, variable_meta=None, display_label=None):
     """
     Plot experimental and fitted transfer functions.
 
@@ -203,10 +251,15 @@ def plot_TF_unified(fun1, fun2, x, y, cofmat, denoising, plot, outputpath, norm_
                            transform=axes[i].transAxes)
         
         # Add overall title
+        resolved_label = _resolve_variable_display_label(
+            gas_type=gas_type,
+            variable_meta=variable_meta,
+            display_label=display_label,
+        )
         if gas_type.lower() == 'co2':
-            plt.suptitle(f'Experimental and fitted TF for different wind speed classes - CO2 (WD Class {jrh_class})')
+            plt.suptitle(f'Experimental and fitted TF for different wind speed classes - {resolved_label} (WD Class {jrh_class})')
         else:  # h2o
-            plt.suptitle(f'Experimental and fitted TF for different wind speed classes - H2O (RH Class {jrh_class})')
+            plt.suptitle(f'Experimental and fitted TF for different wind speed classes - {resolved_label} (RH Class {jrh_class})')
         
         plt.tight_layout()
         
@@ -236,10 +289,15 @@ def plot_TF_unified(fun1, fun2, x, y, cofmat, denoising, plot, outputpath, norm_
         plt.tick_params(axis='both', which='both', labelsize=fs['tick_fs'])
         plt.legend(fontsize=fs['legend_fs'])
         
+        resolved_label = _resolve_variable_display_label(
+            gas_type=gas_type,
+            variable_meta=variable_meta,
+            display_label=display_label,
+        )
         if hh_name is None:
-            plt.title('Experimental and fitted TF. Wind class: ' + str(j_class), fontsize=fs['title_fs'])
+            plt.title(f'Experimental and fitted {resolved_label} TF. Wind class: {j_class}', fontsize=fs['title_fs'])
         else:
-            plt.title(hh_name + ' TF fit', fontsize=fs['title_fs'])
+            plt.title(f'{hh_name} {resolved_label} TF fit', fontsize=fs['title_fs'])
             
         if plot and plot[3] == 1:
             if file_tag is None:
@@ -250,8 +308,7 @@ def plot_TF_unified(fun1, fun2, x, y, cofmat, denoising, plot, outputpath, norm_
             plt.show()
 
 
-
-def plot_cosp_unified(freq, Rcosv, Icosv, ws, denoising, zL=None, sps=None, j_class=None, jrh_class=None, plot=None, outputpath=None, gas_type='co2', all_classes_data=None, file_tag=None):
+def plot_cosp_unified(freq, Rcosv, Icosv, ws, denoising, zL=None, sps=None, j_class=None, jrh_class=None, plot=None, outputpath=None, gas_type='co2', all_classes_data=None, file_tag=None, variable_meta=None, display_label=None, mode_name=None):
     """
     Plot mean (co)spectra for one class or for all classes.
 
@@ -366,11 +423,22 @@ def plot_cosp_unified(freq, Rcosv, Icosv, ws, denoising, zL=None, sps=None, j_cl
                            horizontalalignment='center', verticalalignment='center',
                            transform=axes[i].transAxes)
         
-        # Add overall title
+        descriptor = _mean_plot_descriptor(
+            variable_meta=variable_meta,
+            display_label=display_label,
+            gas_type=gas_type,
+            mode_name=mode_name,
+        )
         if gas_type.lower() == 'co2':
-            plt.suptitle(f'Mean (co)spectra for different wind speed classes - CO2 (WD Class {jrh_class})')
+            plt.suptitle(
+                f'Mean {descriptor["title_noun"]} for different wind speed classes - '
+                f'{descriptor["resolved_label"]} (WD Class {jrh_class})'
+            )
         else:  # h2o
-            plt.suptitle(f'Mean (co)spectra for different wind speed classes - H2O (RH Class {jrh_class})')
+            plt.suptitle(
+                f'Mean {descriptor["title_noun"]} for different wind speed classes - '
+                f'{descriptor["resolved_label"]} (RH Class {jrh_class})'
+            )
         
         plt.tight_layout()
         
@@ -388,15 +456,29 @@ def plot_cosp_unified(freq, Rcosv, Icosv, ws, denoising, zL=None, sps=None, j_cl
         plt.loglog(freq, Icosv, '-', color='blue', label='Ideal')
         plt.loglog(freq, Rcosv, 'o', markersize=2, color='red', label='Real')
         plt.xlabel('Frequency [Hz]', fontsize=fs['label_fs'])
-        plt.ylabel('(co)sp/(co)var', fontsize=fs['label_fs'])
+        descriptor = _mean_plot_descriptor(
+            variable_meta=variable_meta,
+            display_label=display_label,
+            gas_type=gas_type,
+            mode_name=mode_name,
+        )
+        plt.ylabel(descriptor['y_label'], fontsize=fs['label_fs'])
         plt.grid(alpha=0.5)
         plt.tick_params(axis='both', which='both', labelsize=fs['tick_fs'])
         plt.legend(fontsize=fs['legend_fs'])
         
         if gas_type.lower() == 'co2':
-            plt.title(f'Mean (co)spectra - Class {j_class}: WS = {ws:.2f} m/s', fontsize=fs['title_fs'])
+            plt.title(
+                f'Mean {descriptor["title_noun"]} - {descriptor["resolved_label"]} - '
+                f'Class {j_class}: WS = {ws:.2f} m/s',
+                fontsize=fs['title_fs'],
+            )
         else:  # h2o
-            plt.title(f'Mean (co)spectra - RH Class {jrh_class}, WS Class {j_class}: WS = {ws:.2f} m/s', fontsize=fs['title_fs'])
+            plt.title(
+                f'Mean {descriptor["title_noun"]} - {descriptor["resolved_label"]} - '
+                f'RH Class {jrh_class}, WS Class {j_class}: WS = {ws:.2f} m/s',
+                fontsize=fs['title_fs'],
+            )
         
         if plot is not None and plot[3] == 1 and outputpath is not None:
             if file_tag is None:
@@ -642,7 +724,7 @@ def hist_pdf_cof(cofmat_full, hist_Ldist, hist_Gdist, X_bound, plot, outputpath,
     # ax2.set_title('Histogram for 1/2 h cof (Gauss fit)')
 
 
-def plot_u_cf(all_data_cf, gss, plot, outputpath, stability, file_tag=None):
+def plot_u_cf(all_data_cf, gss, plot, outputpath, stability, file_tag=None, variable_meta=None, display_label=None):
     """
     Plot correction factors as a function of wind speed class.
 
@@ -759,7 +841,16 @@ def plot_u_cf(all_data_cf, gss, plot, outputpath, stability, file_tag=None):
                 continue
             
     
-    fig.suptitle('CF vs WS. ' + stability + 'able conditions.', fontsize=suptitle_fs, y=0.99)
+    resolved_label = _resolve_variable_display_label(
+        gas_type='h2o' if gss == 2 else 'co2',
+        variable_meta=variable_meta,
+        display_label=display_label,
+    )
+    fig.suptitle(
+        f'{resolved_label} CF vs WS. {stability}able conditions.',
+        fontsize=suptitle_fs,
+        y=0.99,
+    )
 
     if num_classes > 0:
         legend_elements = [
@@ -809,7 +900,7 @@ def plot_u_cf(all_data_cf, gss, plot, outputpath, stability, file_tag=None):
         plt.show()
    
 
-def plot_all_individual_cosp(freq, Rcos, Icos, plot, outputpath, gas_type='co2', file_tag=None):
+def plot_all_individual_cosp(freq, Rcos, Icos, plot, outputpath, gas_type='co2', file_tag=None, variable_meta=None, display_label=None, mode_name=None):
     """
     Plot all individual half-hour (co)spectra on a single figure.
     
@@ -849,12 +940,22 @@ def plot_all_individual_cosp(freq, Rcos, Icos, plot, outputpath, gas_type='co2',
         plt.plot(freq, Rcos, '-', color=real_color, alpha=0.3)
         plt.plot(freq, Icos, '-', color=ideal_color, alpha=0.3)
 
+    descriptor = _mean_plot_descriptor(
+        variable_meta=variable_meta,
+        display_label=display_label,
+        gas_type=gas_type,
+        mode_name=mode_name,
+    )
+
     # Set scales and labels
     plt.xscale('log')
     plt.yscale('log')
     plt.xlabel('Frequency [Hz]', fontsize=fs['label_fs'])
-    plt.ylabel('(co)sp/(co)var', fontsize=fs['label_fs'])
-    plt.title(f'All individual half-hour {gas_type.upper()} (co)spectra', fontsize=fs['title_fs'])
+    plt.ylabel(descriptor['y_label'], fontsize=fs['label_fs'])
+    plt.title(
+        f'All individual half-hour {descriptor["resolved_label"]} {descriptor["title_noun"]}',
+        fontsize=fs['title_fs'],
+    )
     plt.grid(alpha=0.3)
     plt.tick_params(axis='both', which='both', labelsize=fs['tick_fs'])
     

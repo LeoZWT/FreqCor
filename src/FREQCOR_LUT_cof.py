@@ -9,6 +9,7 @@ from datetime import datetime
 import numpy as np
 import os
 import pandas as pd
+from FREQCOR_plot_dispatch import dispatch_plot_requests, merge_dispatch_summary
 
 # Custom exception class for FREQCOR_LUT_cof errors
 class FREQCORLUTCofError(Exception):
@@ -17,10 +18,147 @@ class FREQCORLUTCofError(Exception):
         self.message = message
         super().__init__(self.message)
 
+
+def _lut_cof_target_variable(gss):
+    if gss == 2:
+        return {
+            'name': 'w_h2o',
+            'mode': 'cospectral',
+            'display_label': 'wH2O',
+            'filename_label': 'w_h2o',
+        }
+    return {
+        'name': 'w_co2',
+        'mode': 'cospectral',
+        'display_label': 'wCO2',
+        'filename_label': 'w_co2',
+    }
+
+
+def _unsupported_lut_cof_variable(*, family_name, mode_name, variable_entry, reason):
+    return {
+        'status': 'skipped',
+        'reason': 'unsupported',
+        'message': (
+            f'{family_name} in LUT_cof currently supports only the active '
+            f'{mode_name} target variable; skipped {variable_entry["name"]}: {reason}'
+        ),
+    }
+
+
+def render_lut_cof_individual_plot(*, gss, freq, all_individual_cosp, plot, outputpath, family_name, mode_name, variable_entry, file_tag, family_request):
+    target_variable = _lut_cof_target_variable(gss)
+    if mode_name != 'cospectral':
+        return _unsupported_lut_cof_variable(
+            family_name=family_name,
+            mode_name=mode_name,
+            variable_entry=variable_entry,
+            reason='individual LUT plotting is only available for cospectral data in this path',
+        )
+    if variable_entry['name'] != target_variable['name']:
+        return _unsupported_lut_cof_variable(
+            family_name=family_name,
+            mode_name=mode_name,
+            variable_entry=variable_entry,
+            reason=f'active target is {target_variable["name"]}',
+        )
+
+    fqplt.plot_all_individual_cosp(
+        all_individual_cosp['freq'],
+        all_individual_cosp['Rcos'],
+        all_individual_cosp['Icos'],
+        plot,
+        outputpath,
+        gas_type='h2o' if gss == 2 else 'co2',
+        file_tag=file_tag,
+        variable_meta=variable_entry,
+        display_label=variable_entry.get('display_label'),
+        mode_name=mode_name,
+    )
+    return {'status': 'rendered'}
+
+
+def render_lut_cof_tf_plot(*, gss, tf_peltola, plot, outputpath, norm_range, denoising, all_tf_data, jrh_class, family_name, mode_name, variable_entry, file_tag, family_request):
+    target_variable = _lut_cof_target_variable(gss)
+    if mode_name != 'cospectral':
+        return _unsupported_lut_cof_variable(
+            family_name=family_name,
+            mode_name=mode_name,
+            variable_entry=variable_entry,
+            reason='transfer-function plotting is only available for cospectral variables',
+        )
+    if variable_entry['name'] != target_variable['name']:
+        return _unsupported_lut_cof_variable(
+            family_name=family_name,
+            mode_name=mode_name,
+            variable_entry=variable_entry,
+            reason=f'active target is {target_variable["name"]}',
+        )
+
+    lorentz_fun = fun_Lorentz_peltola if (tf_peltola == 1) else fun_Lorentz
+    fqplt.plot_TF_unified(
+        lorentz_fun,
+        fun_Gauss,
+        None,
+        None,
+        None,
+        denoising,
+        plot,
+        outputpath,
+        norm_range,
+        None,
+        jrh_class,
+        gas_type='h2o' if gss == 2 else 'co2',
+        all_classes_data=all_tf_data,
+        file_tag=file_tag,
+        variable_meta=variable_entry,
+        display_label=variable_entry.get('display_label'),
+    )
+    return {'status': 'rendered'}
+
+
+def render_lut_cof_mean_cosp_plot(*, gss, freq, denoising, zL, sps, plot, outputpath, all_cosp_data, jrh_class, family_name, mode_name, variable_entry, file_tag, family_request):
+    target_variable = _lut_cof_target_variable(gss)
+    if mode_name != 'cospectral':
+        return _unsupported_lut_cof_variable(
+            family_name=family_name,
+            mode_name=mode_name,
+            variable_entry=variable_entry,
+            reason='class-averaged LUT plotting is only available for cospectral data in this path',
+        )
+    if variable_entry['name'] != target_variable['name']:
+        return _unsupported_lut_cof_variable(
+            family_name=family_name,
+            mode_name=mode_name,
+            variable_entry=variable_entry,
+            reason=f'active target is {target_variable["name"]}',
+        )
+
+    fqplt.plot_cosp_unified(
+        freq,
+        None,
+        None,
+        None,
+        denoising,
+        zL,
+        sps,
+        None,
+        jrh_class,
+        plot,
+        outputpath,
+        'h2o' if gss == 2 else 'co2',
+        all_classes_data=all_cosp_data,
+        file_tag=file_tag,
+        variable_meta=variable_entry,
+        display_label=variable_entry.get('display_label'),
+        mode_name=mode_name,
+    )
+    return {'status': 'rendered'}
+
 def FREQCOR_LUT_cof(sps, gss, classnum_first, classnum_ws, Icon_cof, Rcon_cof, WS, WD, Zeta, 
                     meteo_df, nfreq, jtmin_hz,jtmax_hz,
                     varclim,freq,freqn,tfmin_hz,tfmax_hz,plot,
-                    outputpath, tf_peltola, run_tag):
+                    outputpath, tf_peltola, run_tag, resolved_plot_sections=None, plot_warning_summary=None):
     """
     Build the cut-off frequency (cof) look-up table.
 
@@ -81,6 +219,7 @@ def FREQCOR_LUT_cof(sps, gss, classnum_first, classnum_ws, Icon_cof, Rcon_cof, W
     """
     if not run_tag:
         raise ValueError("run_tag is required for output naming")
+    target_variable = _lut_cof_target_variable(gss)
 
 #%% Main LUT_cof routine    
     hh=0 # hard-coded option to not perform 1/2h computation of cof
@@ -141,13 +280,36 @@ def FREQCOR_LUT_cof(sps, gss, classnum_first, classnum_ws, Icon_cof, Rcon_cof, W
             'Icos': Icon_cof.values if hasattr(Icon_cof, 'values') else Icon_cof  
         }
         
-        if plot[2] == 1:
+        if resolved_plot_sections is not None and 'PLOT_INDIVIDUAL' in resolved_plot_sections:
+            dispatch_summary = dispatch_plot_requests(
+                {'PLOT_INDIVIDUAL': resolved_plot_sections['PLOT_INDIVIDUAL']},
+                run_tag=run_tag,
+                plot_handlers={
+                    'PLOT_INDIVIDUAL': lambda **kwargs: render_lut_cof_individual_plot(
+                        gss=gss,
+                        freq=freq,
+                        all_individual_cosp=all_individual_cosp,
+                        plot=plot,
+                        outputpath=outputpath,
+                        **kwargs,
+                    )
+                },
+            )
+            merge_dispatch_summary(plot_warning_summary, dispatch_summary)
+        elif plot[2] == 1:
             run_suffix = run_tag
-            fqplt.plot_all_individual_cosp(all_individual_cosp['freq'], 
-                                           all_individual_cosp['Rcos'], 
-                                           all_individual_cosp['Icos'], 
-                                           plot, outputpath, gas_type='co2',
-                                           file_tag=f"2_all_individual_co2__{run_suffix}")
+            render_lut_cof_individual_plot(
+                gss=gss,
+                freq=freq,
+                all_individual_cosp=all_individual_cosp,
+                plot=plot,
+                outputpath=outputpath,
+                family_name='PLOT_INDIVIDUAL',
+                mode_name='cospectral',
+                variable_entry=target_variable,
+                file_tag=f"2_all_individual_co2__{run_suffix}",
+                family_request={},
+            )
         
         # WD preprocessing (apply symmetry: map [180â€“360Â°] to [0â€“180Â°])
         matsort['wd_reduced'] = matsort['wind_dir'] % 360
@@ -245,23 +407,81 @@ def FREQCOR_LUT_cof(sps, gss, classnum_first, classnum_ws, Icon_cof, Rcon_cof, W
                 
             LUT_cof[jc] = lut_cof_temp
         
-            if plot[1] == 1:
+            if resolved_plot_sections is not None:
                 norm_range=[jtmin_hz, jtmax_hz]
-                class_pad = len(str(classnum_ws))
+                jc_pad = len(str(classnum_first))
+                class_run_tag = f"wd{jc:0{jc_pad}d}__{run_tag}"
+                dispatch_requests = {
+                    family_name: resolved_plot_sections[family_name]
+                    for family_name in ('PLOT_TF', 'PLOT_MEAN_COSP')
+                    if family_name in resolved_plot_sections
+                }
+                if dispatch_requests:
+                    dispatch_summary = dispatch_plot_requests(
+                        dispatch_requests,
+                        run_tag=class_run_tag,
+                        plot_handlers={
+                            'PLOT_TF': lambda **kwargs: render_lut_cof_tf_plot(
+                                gss=gss,
+                                tf_peltola=tf_peltola,
+                                plot=plot,
+                                outputpath=outputpath,
+                                norm_range=norm_range,
+                                denoising=denoising,
+                                all_tf_data=all_tf_data,
+                                jrh_class=jc,
+                                **kwargs,
+                            ),
+                            'PLOT_MEAN_COSP': lambda **kwargs: render_lut_cof_mean_cosp_plot(
+                                gss=gss,
+                                freq=freq,
+                                denoising=denoising,
+                                zL=zL,
+                                sps=sps,
+                                plot=plot,
+                                outputpath=outputpath,
+                                all_cosp_data=all_cosp_data,
+                                jrh_class=jc,
+                                **kwargs,
+                            ),
+                        },
+                    )
+                    merge_dispatch_summary(plot_warning_summary, dispatch_summary)
+            elif plot[1] == 1:
+                norm_range=[jtmin_hz, jtmax_hz]
                 jc_pad = len(str(classnum_first))
                 run_suffix = run_tag
-                if sps == 1 and tf_peltola==1:
-                    fqplt.plot_TF_unified(fun_Lorentz_peltola, fun_Gauss, None, None, None,
-                                        denoising, plot, outputpath, norm_range, None, jc, 
-                                        gas_type='co2', all_classes_data=all_tf_data, file_tag=f"4_mean_TF_all_classes__wd{jc:0{jc_pad}d}__{run_suffix}")
-                else:
-                    fqplt.plot_TF_unified(fun_Lorentz, fun_Gauss, None, None, None,
-                                        denoising, plot, outputpath, norm_range, None, jc, 
-                                        gas_type='co2', all_classes_data=all_tf_data, file_tag=f"4_mean_TF_all_classes__wd{jc:0{jc_pad}d}__{run_suffix}")
-                
-                fqplt.plot_cosp_unified(freq, None, None, None, denoising, zL, sps,
-                                          None, jc, plot, outputpath, 'co2',
-                                          all_classes_data=all_cosp_data, file_tag=f"4_mean_cosp_all_classes__wd{jc:0{jc_pad}d}__{run_suffix}")
+                render_lut_cof_tf_plot(
+                    gss=gss,
+                    tf_peltola=tf_peltola,
+                    plot=plot,
+                    outputpath=outputpath,
+                    norm_range=norm_range,
+                    denoising=denoising,
+                    all_tf_data=all_tf_data,
+                    jrh_class=jc,
+                    family_name='PLOT_TF',
+                    mode_name='cospectral',
+                    variable_entry=target_variable,
+                    file_tag=f"4_mean_TF_all_classes__wd{jc:0{jc_pad}d}__{run_suffix}",
+                    family_request={},
+                )
+                render_lut_cof_mean_cosp_plot(
+                    gss=gss,
+                    freq=freq,
+                    denoising=denoising,
+                    zL=zL,
+                    sps=sps,
+                    plot=plot,
+                    outputpath=outputpath,
+                    all_cosp_data=all_cosp_data,
+                    jrh_class=jc,
+                    family_name='PLOT_MEAN_COSP',
+                    mode_name='cospectral',
+                    variable_entry=target_variable,
+                    file_tag=f"4_mean_cosp_all_classes__wd{jc:0{jc_pad}d}__{run_suffix}",
+                    family_request={},
+                )
                
         classize=classizews 
 
@@ -276,13 +496,36 @@ def FREQCOR_LUT_cof(sps, gss, classnum_first, classnum_ws, Icon_cof, Rcon_cof, W
             'Icos': Icon_cof.values if hasattr(Icon_cof, 'values') else Icon_cof  
         }
         
-        if plot[2] == 1:
+        if resolved_plot_sections is not None and 'PLOT_INDIVIDUAL' in resolved_plot_sections:
+            dispatch_summary = dispatch_plot_requests(
+                {'PLOT_INDIVIDUAL': resolved_plot_sections['PLOT_INDIVIDUAL']},
+                run_tag=run_tag,
+                plot_handlers={
+                    'PLOT_INDIVIDUAL': lambda **kwargs: render_lut_cof_individual_plot(
+                        gss=gss,
+                        freq=freq,
+                        all_individual_cosp=all_individual_cosp,
+                        plot=plot,
+                        outputpath=outputpath,
+                        **kwargs,
+                    )
+                },
+            )
+            merge_dispatch_summary(plot_warning_summary, dispatch_summary)
+        elif plot[2] == 1:
             run_suffix = run_tag
-            fqplt.plot_all_individual_cosp(all_individual_cosp['freq'], 
-                                           all_individual_cosp['Rcos'], 
-                                           all_individual_cosp['Icos'], 
-                                           plot, outputpath, gas_type='h2o',
-                                           file_tag=f"2_all_individual_h2o__{run_suffix}")
+            render_lut_cof_individual_plot(
+                gss=gss,
+                freq=freq,
+                all_individual_cosp=all_individual_cosp,
+                plot=plot,
+                outputpath=outputpath,
+                family_name='PLOT_INDIVIDUAL',
+                mode_name='cospectral',
+                variable_entry=target_variable,
+                file_tag=f"2_all_individual_h2o__{run_suffix}",
+                family_request={},
+            )
         
         classize_rh=int(np.floor(sizemat/classnum_first)) 
         classizews=int(np.floor(classize_rh/classnum_ws)) 
@@ -374,23 +617,81 @@ def FREQCOR_LUT_cof(sps, gss, classnum_first, classnum_ws, Icon_cof, Rcon_cof, W
             
             LUT_cof[jc]=lut_cof_temp
             
-            if plot[1] == 1:
+            if resolved_plot_sections is not None:
                 norm_range=[jtmin_hz, jtmax_hz]
-                class_pad = len(str(classnum_ws))
+                jc_pad = len(str(classnum_first))
+                class_run_tag = f"rh{jc:0{jc_pad}d}__{run_tag}"
+                dispatch_requests = {
+                    family_name: resolved_plot_sections[family_name]
+                    for family_name in ('PLOT_TF', 'PLOT_MEAN_COSP')
+                    if family_name in resolved_plot_sections
+                }
+                if dispatch_requests:
+                    dispatch_summary = dispatch_plot_requests(
+                        dispatch_requests,
+                        run_tag=class_run_tag,
+                        plot_handlers={
+                            'PLOT_TF': lambda **kwargs: render_lut_cof_tf_plot(
+                                gss=gss,
+                                tf_peltola=tf_peltola,
+                                plot=plot,
+                                outputpath=outputpath,
+                                norm_range=norm_range,
+                                denoising=denoising,
+                                all_tf_data=all_tf_data,
+                                jrh_class=jc,
+                                **kwargs,
+                            ),
+                            'PLOT_MEAN_COSP': lambda **kwargs: render_lut_cof_mean_cosp_plot(
+                                gss=gss,
+                                freq=freq,
+                                denoising=denoising,
+                                zL=zL,
+                                sps=sps,
+                                plot=plot,
+                                outputpath=outputpath,
+                                all_cosp_data=all_cosp_data,
+                                jrh_class=jc,
+                                **kwargs,
+                            ),
+                        },
+                    )
+                    merge_dispatch_summary(plot_warning_summary, dispatch_summary)
+            elif plot[1] == 1:
+                norm_range=[jtmin_hz, jtmax_hz]
                 jc_pad = len(str(classnum_first))
                 run_suffix = run_tag
-                if sps == 1 and tf_peltola==1:
-                    fqplt.plot_TF_unified(fun_Lorentz_peltola, fun_Gauss, None, None, None,
-                                        denoising, plot, outputpath, norm_range, None, jc, 
-                                        gas_type='h2o', all_classes_data=all_tf_data, file_tag=f"4_mean_TF_all_classes__rh{jc:0{jc_pad}d}__{run_suffix}")
-                else:
-                    fqplt.plot_TF_unified(fun_Lorentz, fun_Gauss, None, None, None,
-                                        denoising, plot, outputpath, norm_range, None, jc, 
-                                        gas_type='h2o', all_classes_data=all_tf_data, file_tag=f"4_mean_TF_all_classes__rh{jc:0{jc_pad}d}__{run_suffix}")
-                
-                fqplt.plot_cosp_unified(freq, None, None, None, denoising, zL, sps,
-                                          None, jc, plot, outputpath, 'h2o',
-                                          all_classes_data=all_cosp_data, file_tag=f"4_mean_cosp_all_classes__rh{jc:0{jc_pad}d}__{run_suffix}")
+                render_lut_cof_tf_plot(
+                    gss=gss,
+                    tf_peltola=tf_peltola,
+                    plot=plot,
+                    outputpath=outputpath,
+                    norm_range=norm_range,
+                    denoising=denoising,
+                    all_tf_data=all_tf_data,
+                    jrh_class=jc,
+                    family_name='PLOT_TF',
+                    mode_name='cospectral',
+                    variable_entry=target_variable,
+                    file_tag=f"4_mean_TF_all_classes__rh{jc:0{jc_pad}d}__{run_suffix}",
+                    family_request={},
+                )
+                render_lut_cof_mean_cosp_plot(
+                    gss=gss,
+                    freq=freq,
+                    denoising=denoising,
+                    zL=zL,
+                    sps=sps,
+                    plot=plot,
+                    outputpath=outputpath,
+                    all_cosp_data=all_cosp_data,
+                    jrh_class=jc,
+                    family_name='PLOT_MEAN_COSP',
+                    mode_name='cospectral',
+                    variable_entry=target_variable,
+                    file_tag=f"4_mean_cosp_all_classes__rh{jc:0{jc_pad}d}__{run_suffix}",
+                    family_request={},
+                )
                
         classize=classizews
 

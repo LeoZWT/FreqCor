@@ -12,6 +12,8 @@ import pandas as pd
 import re
 import sys
 from FREQCOR_VM_flag import FREQCOR_VM_flag
+from FREQCOR_plot_registry import PLOT_VARIABLES
+from FREQCOR_plot_resolver import build_plot_bundle
 
 # Custom exception class for FREQCOR_Read errors
 class FREQCORReadError(Exception):
@@ -24,7 +26,7 @@ class FREQCORReadError(Exception):
         self.message = message
         super().__init__(self.message)
         
-def FREQCOR_Read_EP(config, jsite):
+def FREQCOR_Read_EP(config, jsite, return_plot_bundle=False):
     """
     Read data files from EddyPro and return ideal and real (co)spectra dataframes,
     relevant meteo and fluxes data as well as correspondent qc flags.
@@ -90,6 +92,11 @@ def FREQCOR_Read_EP(config, jsite):
      FREQCORReadError
         If inputs cannot be read or validated (e.g., no files found 
         or file counts don't match between different data sources).
+
+    tuple[list, dict]
+        When ``return_plot_bundle=True``, returns the legacy output list plus a
+        plotting bundle containing all available EddyPro spectral and
+        cospectral variables.
     """
     
     # Extract variables
@@ -107,7 +114,12 @@ def FREQCOR_Read_EP(config, jsite):
         vitale_path = config['IO']['vitale_path']
     #%% Load data
     # Existing data from previous run
-    if 'PROCESSED_DATA' in config and int(config['PROCESSED_DATA']['enable_loading']) == 1:
+    if return_plot_bundle:
+        enable_saved_loading = 0
+    else:
+        enable_saved_loading = int(config['PROCESSED_DATA']['enable_loading']) if 'PROCESSED_DATA' in config else 0
+
+    if 'PROCESSED_DATA' in config and enable_saved_loading == 1:
         try:
             data_dir = os.path.join(output_path,f'{output_pattern}_intermediate_data')
             file_prefix = config['PROCESSED_DATA']['file_prefix']
@@ -185,8 +197,16 @@ def FREQCOR_Read_EP(config, jsite):
                     except FileNotFoundError:
                         freqcount = pd.Series(320*freq)  # Default weighting factor taken from example site
                     # Return the loaded data
-                    return [nspec, Icon_raw, Rcon_raw, Icosp_raw, nfreq, freq, freqn, freqcount, meteo_df, WS, WD, Ustar, 
-                            Zeta, FlagF_H, FlagF_g, FlagVM_w, FlagVM_T, FlagVM_g, flag_wd, massman_coef]
+                    legacy_output = [nspec, Icon_raw, Rcon_raw, Icosp_raw, nfreq, freq, freqn, freqcount, meteo_df, WS, WD, Ustar,
+                                     Zeta, FlagF_H, FlagF_g, FlagVM_w, FlagVM_T, FlagVM_g, flag_wd, massman_coef]
+                    if return_plot_bundle:
+                        empty_plot_bundle = build_plot_bundle(
+                            spectral={},
+                            cospectral={},
+                            meta={"source": "EddyPro", "current_phase": "eddypro_reader"},
+                        )
+                        return legacy_output, empty_plot_bundle
+                    return legacy_output
                     
         except Exception as e:
             print(f"Error loading processed data: {e}")
@@ -437,6 +457,10 @@ def FREQCOR_Read_EP(config, jsite):
     
     # Process files sequentially
     print(f"  Reading {len(total_to_process)} cospectra files...")
+    plot_raw_frames = {
+        "spectral": {},
+        "cospectral": {},
+    }
     for k, filen in enumerate(total_to_process):
         try:
             with open(filen, mode='r') as file:
@@ -489,6 +513,14 @@ def FREQCOR_Read_EP(config, jsite):
                 file_timestamp = timestamp_match.group(1)
             else:
                 raise FREQCORReadError(f"Could not extract timestamp from filename: {filename}. Expected format YYYYMMDD-HHMM (e.g., 20220628-1430). Check that your cospectra files follow the standard EddyPro naming convention.")
+
+            for variable_name, variable in PLOT_VARIABLES.items():
+                source_column = variable["source_column"]
+                if source_column in file_data.columns:
+                    mode_frames = plot_raw_frames[variable["mode"]]
+                    mode_frames.setdefault(variable_name, pd.DataFrame())
+                    mode_frames[variable_name].loc[:, file_timestamp] = file_data.loc[:, source_column].copy()
+
             numfreq.rename(columns={k: file_timestamp}, inplace=True)
             freqm.rename(columns={k: file_timestamp}, inplace=True)
             freqn.rename(columns={k: file_timestamp}, inplace=True)
@@ -544,6 +576,12 @@ def FREQCOR_Read_EP(config, jsite):
     freqn = freqn.loc[:, valid_ts]
     freqm = freqm.loc[:, valid_ts]
     numfreq = numfreq.loc[:, valid_ts]
+    selected_timestamps = list(Icosbrut.columns)
+    for mode_name in plot_raw_frames:
+        for variable_name in list(plot_raw_frames[mode_name]):
+            variable_frame = plot_raw_frames[mode_name][variable_name]
+            available_timestamps = [timestamp for timestamp in selected_timestamps if timestamp in variable_frame.columns]
+            plot_raw_frames[mode_name][variable_name] = variable_frame.loc[:, available_timestamps]
 
     nspec = Icosbrut.shape[1]
     
@@ -565,7 +603,10 @@ def FREQCOR_Read_EP(config, jsite):
     if (freqn <= 0).any().any():
         raise FREQCORReadError('Error: freqn contains non-positive values. Normalized frequency and (z-d) cannot be < 0. Please check your data.')
     numfreq = numfreq.loc[valid_rows,:]
-    
+    for mode_name in plot_raw_frames:
+        for variable_name in list(plot_raw_frames[mode_name]):
+            plot_raw_frames[mode_name][variable_name] = plot_raw_frames[mode_name][variable_name].loc[valid_rows, :]
+
     # Reset the indexes so to have a continuous integer series of indexes
     freqm = freqm.reset_index(drop=True)    
     freq = freq.reset_index(drop=True)
@@ -575,6 +616,9 @@ def FREQCOR_Read_EP(config, jsite):
     
     freqn = freqn.reset_index(drop=True)
     numfreq = numfreq.reset_index(drop=True)
+    for mode_name in plot_raw_frames:
+        for variable_name in list(plot_raw_frames[mode_name]):
+            plot_raw_frames[mode_name][variable_name] = plot_raw_frames[mode_name][variable_name].reset_index(drop=True)
     # Define one variable to represent the overall weighting of bins
     freqcount = numfreq.iloc[:,0]
     # Number of available bins after cleaning
@@ -596,6 +640,14 @@ def FREQCOR_Read_EP(config, jsite):
         Icon_raw = pd.DataFrame(index=Icosbrut.index, columns=Icosbrut.columns)
         Rcon_raw = pd.DataFrame(index=Rcosbrut.index, columns=Rcosbrut.columns)
         Icosp_raw = pd.DataFrame(index=Ccosbrut.index, columns=Ccosbrut.columns)
+
+    plot_processed_frames = {
+        "spectral": {},
+        "cospectral": {},
+    }
+    for mode_name in plot_raw_frames:
+        for variable_name, variable_frame in plot_raw_frames[mode_name].items():
+            plot_processed_frames[mode_name][variable_name] = variable_frame.div(freqm, fill_value=0)
     
     meteo_data = meteo_data.reset_index(drop=True)
     if vitale_qc_flags == 1:
@@ -804,7 +856,25 @@ def FREQCOR_Read_EP(config, jsite):
     del FlagVM_dh
     del Icosbrut
     del Rcosbrut
-    return [nspec, Icon_raw, Rcon_raw, Icosp_raw, nfreq, freq, freqn, freqcount, meteo_df, WS, WD, Ustar, 
-             Zeta, FlagF_H, FlagF_g, FlagVM_w, FlagVM_T, FlagVM_g, flag_wd, massman_coef]
+    legacy_output = [nspec, Icon_raw, Rcon_raw, Icosp_raw, nfreq, freq, freqn, freqcount, meteo_df, WS, WD, Ustar,
+                     Zeta, FlagF_H, FlagF_g, FlagVM_w, FlagVM_T, FlagVM_g, flag_wd, massman_coef]
+    if return_plot_bundle:
+        plot_bundle = build_plot_bundle(
+            spectral=plot_processed_frames["spectral"],
+            cospectral=plot_processed_frames["cospectral"],
+            meta={
+                "source": "EddyPro",
+                "current_phase": "eddypro_reader",
+                "sps": sps,
+                "gss": gss,
+                "timestamps": list(Icon_raw.columns),
+                "nfreq": nfreq,
+                "freq": freq,
+                "freqn": freqn,
+                "freqcount": freqcount,
+            },
+        )
+        return legacy_output, plot_bundle
+    return legacy_output
 
 

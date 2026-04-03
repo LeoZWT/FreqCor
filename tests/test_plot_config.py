@@ -69,6 +69,29 @@ class PlotConfigTests(unittest.TestCase):
         self.assertIn("ts", warning_text)
         self.assertEqual(["w_co2", "ts"], plan["PLOT_TF"]["spectral_vars"])
 
+    def test_family_incompatible_variable_emits_warning(self):
+        config = build_config(
+            """
+            [PROCEDURE_OPTIONS]
+            plot_hh = 1
+            plot_main = 1
+            plot_aux = 1
+            plot_save = 1
+
+            [PLOT_TF]
+            enabled = 1
+            cospectral_vars = w_u
+            """
+        )
+
+        plan = parse_plot_config(config)
+
+        self.assertEqual(1, len(plan["warnings"]))
+        self.assertTrue(isinstance(plan["warnings"][0], warnings.WarningMessage))
+        warning_text = str(plan["warnings"][0].message)
+        self.assertIn("w_u", warning_text)
+        self.assertIn("PLOT_TF", warning_text)
+
     def test_legacy_fallback_applies_when_new_sections_are_absent(self):
         config = build_config(
             """

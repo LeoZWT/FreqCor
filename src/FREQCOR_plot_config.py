@@ -148,6 +148,19 @@ def _validate_variables(section_name, key_name, variables, warnings_out, *, chec
                 )
             )
 
+        if section_name not in variable["families"]:
+            warnings_out.append(
+                _build_warning(
+                    (
+                        f"{section_name}.{key_name}: variable {variable_name!r} "
+                        "is not compatible with this plot family"
+                    ),
+                    source_file=__file__,
+                    section_name=section_name,
+                    variable_name=variable_name,
+                )
+            )
+
     return validated
 
 

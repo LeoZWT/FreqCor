@@ -1,0 +1,94 @@
+import configparser
+import sys
+import unittest
+import warnings
+from pathlib import Path
+
+
+SRC_DIR = Path(__file__).resolve().parents[1] / "src"
+
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+from FREQCOR_plot_config import parse_plot_config
+
+
+def build_config(text):
+    config = configparser.ConfigParser()
+    config.read_string(text)
+    return config
+
+
+class PlotConfigTests(unittest.TestCase):
+    def test_new_sections_override_legacy_flags_and_keep_save_flag(self):
+        config = build_config(
+            """
+            [PROCEDURE_OPTIONS]
+            plot_hh = 0
+            plot_main = 1
+            plot_aux = 1
+            plot_save = 0
+
+            [PLOT_TF]
+            enabled = 0
+            mode = cospectral
+            variables = w_co2, w_h2o
+            """
+        )
+
+        plan = parse_plot_config(config)
+
+        self.assertEqual([0, 1, 1, 0], plan["legacy_plot"])
+        self.assertEqual(0, plan["sections"]["PLOT_TF"]["enabled"])
+        self.assertEqual(1, plan["sections"]["PLOT_MEAN_COSP"]["enabled"])
+        self.assertEqual(1, plan["sections"]["PLOT_FILTERING"]["enabled"])
+        self.assertEqual([], plan["warnings"])
+
+    def test_mode_mismatch_returns_warning_objects(self):
+        config = build_config(
+            """
+            [PROCEDURE_OPTIONS]
+            plot_hh = 1
+            plot_main = 1
+            plot_aux = 1
+            plot_save = 1
+
+            [PLOT_TF]
+            enabled = 1
+            mode = spectral
+            variables = w_co2, ts
+            """
+        )
+
+        plan = parse_plot_config(config)
+
+        self.assertEqual(2, len(plan["warnings"]))
+        self.assertTrue(all(isinstance(item, warnings.WarningMessage) for item in plan["warnings"]))
+        warning_text = " ".join(str(item.message) for item in plan["warnings"])
+        self.assertIn("w_co2", warning_text)
+        self.assertIn("ts", warning_text)
+
+    def test_legacy_fallback_applies_when_new_sections_are_absent(self):
+        config = build_config(
+            """
+            [PROCEDURE_OPTIONS]
+            plot_hh = 1
+            plot_main = 0
+            plot_aux = 1
+            plot_save = 1
+            """
+        )
+
+        plan = parse_plot_config(config)
+
+        self.assertEqual(1, plan["sections"]["PLOT_HH"]["enabled"])
+        self.assertEqual(0, plan["sections"]["PLOT_MEAN_COSP"]["enabled"])
+        self.assertEqual(0, plan["sections"]["PLOT_TF"]["enabled"])
+        self.assertEqual(1, plan["sections"]["PLOT_INDIVIDUAL"]["enabled"])
+        self.assertEqual(1, plan["sections"]["PLOT_FILTERING"]["enabled"])
+        self.assertEqual(1, plan["sections"]["PLOT_CF"]["enabled"])
+        self.assertEqual(1, plan["sections"]["PLOT_LUT"]["enabled"])
+
+
+if __name__ == "__main__":
+    unittest.main()

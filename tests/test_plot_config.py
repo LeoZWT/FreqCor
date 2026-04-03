@@ -31,17 +31,18 @@ class PlotConfigTests(unittest.TestCase):
 
             [PLOT_TF]
             enabled = 0
-            mode = cospectral
-            variables = w_co2, w_h2o
+            cospectral_vars = w_co2, w_h2o
             """
         )
 
         plan = parse_plot_config(config)
 
         self.assertEqual([0, 1, 1, 0], plan["legacy_plot"])
-        self.assertEqual(0, plan["sections"]["PLOT_TF"]["enabled"])
-        self.assertEqual(1, plan["sections"]["PLOT_MEAN_COSP"]["enabled"])
-        self.assertEqual(1, plan["sections"]["PLOT_FILTERING"]["enabled"])
+        self.assertEqual(0, plan["PLOT_TF"]["enabled"])
+        self.assertEqual(["w_co2", "w_h2o"], plan["PLOT_TF"]["cospectral_vars"])
+        self.assertEqual([], plan["PLOT_MEAN_COSP"]["cospectral_vars"])
+        self.assertEqual(1, plan["PLOT_MEAN_COSP"]["enabled"])
+        self.assertEqual(1, plan["PLOT_FILTERING"]["enabled"])
         self.assertEqual([], plan["warnings"])
 
     def test_mode_mismatch_returns_warning_objects(self):
@@ -55,8 +56,7 @@ class PlotConfigTests(unittest.TestCase):
 
             [PLOT_TF]
             enabled = 1
-            mode = spectral
-            variables = w_co2, ts
+            spectral_vars = w_co2, ts
             """
         )
 
@@ -67,6 +67,7 @@ class PlotConfigTests(unittest.TestCase):
         warning_text = " ".join(str(item.message) for item in plan["warnings"])
         self.assertIn("w_co2", warning_text)
         self.assertIn("ts", warning_text)
+        self.assertEqual(["w_co2", "ts"], plan["PLOT_TF"]["spectral_vars"])
 
     def test_legacy_fallback_applies_when_new_sections_are_absent(self):
         config = build_config(
@@ -81,13 +82,15 @@ class PlotConfigTests(unittest.TestCase):
 
         plan = parse_plot_config(config)
 
-        self.assertEqual(1, plan["sections"]["PLOT_HH"]["enabled"])
-        self.assertEqual(0, plan["sections"]["PLOT_MEAN_COSP"]["enabled"])
-        self.assertEqual(0, plan["sections"]["PLOT_TF"]["enabled"])
-        self.assertEqual(1, plan["sections"]["PLOT_INDIVIDUAL"]["enabled"])
-        self.assertEqual(1, plan["sections"]["PLOT_FILTERING"]["enabled"])
-        self.assertEqual(1, plan["sections"]["PLOT_CF"]["enabled"])
-        self.assertEqual(1, plan["sections"]["PLOT_LUT"]["enabled"])
+        self.assertEqual(1, plan["PLOT_HH"]["enabled"])
+        self.assertEqual([], plan["PLOT_HH"]["spectral_vars"])
+        self.assertEqual([], plan["PLOT_HH"]["cospectral_vars"])
+        self.assertEqual(0, plan["PLOT_MEAN_COSP"]["enabled"])
+        self.assertEqual(0, plan["PLOT_TF"]["enabled"])
+        self.assertEqual(1, plan["PLOT_INDIVIDUAL"]["enabled"])
+        self.assertEqual(1, plan["PLOT_FILTERING"]["enabled"])
+        self.assertEqual(1, plan["PLOT_CF"]["enabled"])
+        self.assertEqual(1, plan["PLOT_LUT"]["enabled"])
 
 
 if __name__ == "__main__":

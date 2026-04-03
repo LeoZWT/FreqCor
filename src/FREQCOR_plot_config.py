@@ -28,6 +28,16 @@ FAMILY_TO_LEGACY_FLAG = {
     "PLOT_LUT": "plot_aux",
 }
 
+FAMILY_ALLOWED_LISTS = {
+    "PLOT_HH": {"spectral_vars", "cospectral_vars"},
+    "PLOT_INDIVIDUAL": {"cospectral_vars"},
+    "PLOT_MEAN_COSP": {"cospectral_vars"},
+    "PLOT_TF": {"cospectral_vars"},
+    "PLOT_FILTERING": set(),
+    "PLOT_CF": {"cospectral_vars"},
+    "PLOT_LUT": {"cospectral_vars"},
+}
+
 
 class PlotConfigWarning(UserWarning):
     """Warning emitted when a declared plot variable is semantically inconsistent."""
@@ -73,19 +83,15 @@ def _normalize_mode(mode):
     return normalized
 
 
-def _parse_variables(section):
+def _parse_csv_list(raw_value):
     variables = []
-    raw_values = []
-    if "variables" in section:
-        raw_values.append(section.get("variables", ""))
-    if "variable" in section:
-        raw_values.append(section.get("variable", ""))
+    if raw_value is None:
+        return variables
 
-    for raw_value in raw_values:
-        for item in raw_value.split(","):
-            variable = item.strip()
-            if variable and variable not in variables:
-                variables.append(variable)
+    for item in str(raw_value).split(","):
+        variable = item.strip()
+        if variable and variable not in variables:
+            variables.append(variable)
 
     return variables
 
@@ -102,7 +108,7 @@ def _build_warning(message, *, source_file, section_name, variable_name):
     )
 
 
-def _validate_variables(section_name, variables, declared_mode, warnings_out):
+def _validate_variables(section_name, key_name, variables, warnings_out, *, check_mode=True):
     validated = []
     for variable_name in variables:
         try:
@@ -113,25 +119,28 @@ def _validate_variables(section_name, variables, declared_mode, warnings_out):
             ) from exc
 
         validated.append(variable_name)
-        if declared_mode is not None and variable["mode"] != declared_mode:
+
+        if not check_mode:
+            continue
+
+        if key_name == "spectral_vars" and variable["mode"] != "spectral":
             warnings_out.append(
                 _build_warning(
                     (
-                        f"{section_name}: variable {variable_name!r} has mode "
-                        f"{variable['mode']!r}, expected {declared_mode!r}"
+                        f"{section_name}.{key_name}: variable {variable_name!r} "
+                        "is not a spectral variable"
                     ),
                     source_file=__file__,
                     section_name=section_name,
                     variable_name=variable_name,
                 )
             )
-
-        if section_name not in variable["families"]:
+        elif key_name == "cospectral_vars" and variable["mode"] != "cospectral":
             warnings_out.append(
                 _build_warning(
                     (
-                        f"{section_name}: variable {variable_name!r} is not supported "
-                        f"by this plot family"
+                        f"{section_name}.{key_name}: variable {variable_name!r} "
+                        "is not a cospectral variable"
                     ),
                     source_file=__file__,
                     section_name=section_name,
@@ -142,47 +151,104 @@ def _validate_variables(section_name, variables, declared_mode, warnings_out):
     return validated
 
 
+def _parse_family_section(config, family_name, legacy_enabled, warnings_out):
+    section = config[family_name] if family_name in config else None
+    enabled = legacy_enabled
+    spectral_vars = []
+    cospectral_vars = []
+    source = "legacy"
+
+    if section is not None:
+        enabled = _parse_bool_int(section.get("enabled", 1), field_name=f"{family_name}.enabled")
+        source = "new"
+
+        parsed_spectral_vars = _parse_csv_list(section.get("spectral_vars"))
+        parsed_cospectral_vars = _parse_csv_list(section.get("cospectral_vars"))
+        spectral_vars = parsed_spectral_vars
+        cospectral_vars = parsed_cospectral_vars
+
+        if "spectral_vars" in section and "spectral_vars" not in FAMILY_ALLOWED_LISTS[family_name]:
+            _validate_variables(
+                family_name,
+                "spectral_vars",
+                parsed_spectral_vars,
+                warnings_out,
+                check_mode=False,
+            )
+            for variable_name in parsed_spectral_vars:
+                warnings_out.append(
+                    _build_warning(
+                        (
+                            f"{family_name}.spectral_vars: variable {variable_name!r} "
+                            "is incompatible with this plot family"
+                        ),
+                        source_file=__file__,
+                        section_name=family_name,
+                        variable_name=variable_name,
+                    )
+                )
+        elif parsed_spectral_vars:
+            spectral_vars = _validate_variables(
+                family_name,
+                "spectral_vars",
+                parsed_spectral_vars,
+                warnings_out,
+            )
+
+        if "cospectral_vars" in section and "cospectral_vars" not in FAMILY_ALLOWED_LISTS[family_name]:
+            _validate_variables(
+                family_name,
+                "cospectral_vars",
+                parsed_cospectral_vars,
+                warnings_out,
+                check_mode=False,
+            )
+            for variable_name in parsed_cospectral_vars:
+                warnings_out.append(
+                    _build_warning(
+                        (
+                            f"{family_name}.cospectral_vars: variable {variable_name!r} "
+                            "is incompatible with this plot family"
+                        ),
+                        source_file=__file__,
+                        section_name=family_name,
+                        variable_name=variable_name,
+                    )
+                )
+        elif parsed_cospectral_vars:
+            cospectral_vars = _validate_variables(
+                family_name,
+                "cospectral_vars",
+                parsed_cospectral_vars,
+                warnings_out,
+            )
+
+    return {
+        "enabled": enabled,
+        "source": source,
+        "legacy_flag": FAMILY_TO_LEGACY_FLAG[family_name],
+        "spectral_vars": spectral_vars,
+        "cospectral_vars": cospectral_vars,
+    }
+
+
 def parse_plot_config(config):
     """Return a generalized plot plan derived from legacy and family-specific config."""
 
     legacy = _parse_legacy_plot_flags(config)
     warnings_out = []
-    sections = {}
+    plan = {}
 
     for family_name in PLOT_FAMILIES:
-        if family_name in config:
-            section = config[family_name]
-            enabled = _parse_bool_int(section.get("enabled", 1), field_name=f"{family_name}.enabled")
-            declared_mode = _normalize_mode(section.get("mode"))
-            variables = _validate_variables(
-                family_name,
-                _parse_variables(section),
-                declared_mode,
-                warnings_out,
-            )
-            sections[family_name] = {
-                "enabled": enabled,
-                "source": "new",
-                "legacy_flag": FAMILY_TO_LEGACY_FLAG[family_name],
-                "variables": variables,
-                "mode": declared_mode,
-            }
-        else:
-            legacy_flag = FAMILY_TO_LEGACY_FLAG[family_name]
-            sections[family_name] = {
-                "enabled": legacy[legacy_flag],
-                "source": "legacy",
-                "legacy_flag": legacy_flag,
-                "variables": [],
-                "mode": None,
-            }
+        plan[family_name] = _parse_family_section(config, family_name, legacy[FAMILY_TO_LEGACY_FLAG[family_name]], warnings_out)
 
     legacy_plot = [legacy[name] for name in LEGACY_PLOT_ORDER]
+    plan["legacy_plot"] = legacy_plot
+    plan["plot"] = legacy_plot[:]
+    plan["warnings"] = warnings_out
+    plan["sections"] = {family_name: plan[family_name] for family_name in PLOT_FAMILIES}
     return {
-        "legacy_plot": legacy_plot,
-        "plot": legacy_plot[:],
-        "sections": sections,
-        "warnings": warnings_out,
+        **plan,
     }
 
 

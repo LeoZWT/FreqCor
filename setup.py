@@ -24,6 +24,7 @@ setup(
         "FREQCOR_LUT_cof",
         "FREQCOR_Main",
         "FREQCOR_plot",
+        "FREQCOR_plot_registry",
         "FREQCOR_Read_EP",
         "FREQCOR_Read_GEddySoft",
         "FREQCOR_Read_TOF",

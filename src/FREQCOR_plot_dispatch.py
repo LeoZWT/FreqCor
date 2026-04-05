@@ -32,6 +32,7 @@ def filter_enabled_family_requests(resolved_requests, family_names):
 def _init_family_warning_bucket():
     return {
         "missing_variables": [],
+        "missing_records": [],
         "unsupported_variables": [],
         "runtime": [],
     }
@@ -55,6 +56,11 @@ def _record_family_warnings(summary, family_name, family_request):
     for variable_name in family_request.get("warnings", {}).get("missing_variables", []):
         _append_unique(family_bucket["missing_variables"], variable_name)
         _append_unique(summary["warnings"]["missing_variables"], variable_name)
+
+    for record in family_request.get("warnings", {}).get("missing_records", []):
+        copied = deepcopy(record)
+        _append_unique(family_bucket["missing_records"], copied)
+        _append_unique(summary["warnings"]["missing_records"], copied)
 
     for record in family_request.get("warnings", {}).get("unsupported_variables", []):
         copied = deepcopy(record)
@@ -88,6 +94,7 @@ def dispatch_plot_requests(resolved_requests, *, run_tag, plot_handlers):
         "rendered": [],
         "warnings": {
             "missing_variables": [],
+            "missing_records": [],
             "unsupported_variables": [],
             "runtime": [],
             "by_family": {},
@@ -187,6 +194,7 @@ def merge_dispatch_summary(target, incoming):
         "warnings",
         {
             "missing_variables": [],
+            "missing_records": [],
             "unsupported_variables": [],
             "runtime": [],
             "by_family": {},
@@ -199,7 +207,7 @@ def merge_dispatch_summary(target, incoming):
     target_warnings = target["warnings"]
     incoming_warnings = incoming.get("warnings", {})
 
-    for key in ("missing_variables", "unsupported_variables", "runtime"):
+    for key in ("missing_variables", "missing_records", "unsupported_variables", "runtime"):
         target_warnings.setdefault(key, [])
         for record in incoming_warnings.get(key, []):
             _append_unique(target_warnings[key], deepcopy(record))
@@ -210,7 +218,7 @@ def merge_dispatch_summary(target, incoming):
             family_name,
             _init_family_warning_bucket(),
         )
-        for key in ("missing_variables", "unsupported_variables", "runtime"):
+        for key in ("missing_variables", "missing_records", "unsupported_variables", "runtime"):
             for record in family_bucket.get(key, []):
                 _append_unique(merged_bucket[key], deepcopy(record))
 

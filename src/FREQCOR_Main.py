@@ -2,12 +2,16 @@
 
 """Main routine entry point for running the FREQCOR processing chain."""
 
+from copy import deepcopy
+
 # Custom exception class for FREQCOR_Main errors
 from FREQCOR_Compute import FREQCOR_Compute
 from FREQCOR_Flux import FREQCOR_Flux
 from FREQCOR_Read_EP import FREQCOR_Read_EP
 from FREQCOR_Read_TOF import FREQCOR_Read_TOF
 from FREQCOR_Sel_general import FREQCOR_Sel_general
+from FREQCOR_plot_config import parse_plot_config
+from FREQCOR_plot_resolver import build_plot_bundle, resolve_plot_requests
 from FREQCOR_validate import print_validation_results, validate_config
 from FREQCOR_write_outputs import FREQCOR_write_outputs
 from datetime import datetime
@@ -24,6 +28,33 @@ class FREQCORMainError(Exception):
     def __init__(self, message):
         self.message = message
         super().__init__(self.message)
+
+
+def _emit_plot_config_warnings(plot_config):
+    for warning in plot_config.get("warnings", []):
+        print(f"Plot config warning: {warning.message}")
+
+
+def _build_plot_warning_summary(resolve_warnings):
+    by_family = {}
+    for family_name, family_warnings in resolve_warnings.get("by_family", {}).items():
+        by_family[family_name] = {
+            "missing_variables": list(family_warnings.get("missing_variables", [])),
+            "missing_records": [deepcopy(record) for record in family_warnings.get("missing_records", [])],
+            "unsupported_variables": [deepcopy(record) for record in family_warnings.get("unsupported_variables", [])],
+            "runtime": [],
+        }
+
+    return {
+        "rendered": [],
+        "warnings": {
+            "missing_variables": list(resolve_warnings.get("missing_variables", [])),
+            "missing_records": [deepcopy(record) for record in resolve_warnings.get("missing_records", [])],
+            "unsupported_variables": [deepcopy(record) for record in resolve_warnings.get("unsupported_variables", [])],
+            "runtime": [],
+            "by_family": by_family,
+        },
+    }
 
 def FREQCOR_Main(config):
     """
@@ -93,6 +124,8 @@ def FREQCOR_Main(config):
         int(config['PROCEDURE_OPTIONS']['plot_aux']),
         int(config['PROCEDURE_OPTIONS']['plot_save']),
     ]
+    plot_config = parse_plot_config(config)
+    _emit_plot_config_warnings(plot_config)
    
     outputpath = config['IO']['output_path']
 
@@ -144,9 +177,10 @@ def FREQCOR_Main(config):
     if read_routine == 'FREQCOR_Read_EP':
         print("\n=== Reading ===")
         print("  Reading inputs")
+        read_output, plot_bundle = FREQCOR_Read_EP(config, jsite, return_plot_bundle=True)
         nspec, Icon_raw, Rcon_raw, Icosp_raw, nfreq, freq, freqn, freqcount, meteo_df, WS, \
             WD, Ustar, Zeta, FlagF_H, FlagF_g, FlagVM_w, FlagVM_T, FlagVM_g, flag_wd, \
-            massman_coef = FREQCOR_Read_EP(config, jsite)
+            massman_coef = read_output
     elif read_routine == 'FREQCOR_Read_TOF':
         print("\n=== Reading ===")
         print("  Reading inputs")
@@ -155,10 +189,25 @@ def FREQCOR_Main(config):
                 FREQCOR_Read_TOF(config, jsite)
         freqcount = pd.Series(320 * np.asarray(freq), index=getattr(freq, 'index', None))
         flag_wd = pd.Series(np.nan, index=FlagF_H.index)
+        plot_bundle = build_plot_bundle(
+            spectral={},
+            cospectral={},
+            meta={
+                "source": "TOF",
+                "current_phase": "tof_reader",
+                "sps": sps,
+                "gss": gss,
+            },
+        )
     else:
         raise FREQCORMainError(f"Unknown read_routine: {read_routine}")
 
     print(f"  Read complete: nspec={nspec}, nfreq={nfreq}")
+    resolved_plot_sections, resolved_plot_warnings = resolve_plot_requests(
+        plot_config["sections"],
+        plot_bundle,
+    )
+    plot_warning_summary = _build_plot_warning_summary(resolved_plot_warnings)
 
     # %% Filter data
     print("\n=== Filtering ===")
@@ -182,7 +231,9 @@ def FREQCOR_Main(config):
                         FlagVM_T, FlagVM_g, FlagVM_w, FlagF_H, FlagF_g, FVM, FF,
                         jtmin_hz, jtmax_hz, varclim, freq, freqn, freqcount,
                         tfmin_hz, tfmax_hz, plot, outputpath,
-                        massman_coef, tf_sonic, tf_peltola, cospec_abs_limit, run_tag)
+                        massman_coef, tf_sonic, tf_peltola, cospec_abs_limit, run_tag=run_tag,
+                        resolved_plot_sections=resolved_plot_sections,
+                        plot_warning_summary=plot_warning_summary)
 
     # %% Flux correction 
     print("\n=== Flux correction ===")
@@ -197,7 +248,8 @@ def FREQCOR_Main(config):
     print("  Writing outputs")
     FREQCOR_write_outputs(gss, LUT_cof, LUTCF_u, LUTCF_s, outputpath, meteo_df, FccorL, FccorG,
                           freqn, WS, WD, Zeta, sps, CF_L, 
-                          CF_G, CFHL, config, run_tag)
+                          CF_G, CFHL, config, run_tag=run_tag,
+                          plot_warning_summary=plot_warning_summary)
     print("\n=== Done ===")
     print(f"Summary: run_tag={run_tag}; nspec={nspec}; nfreq={nfreq}")
     print(f"output_path: {outputpath}")

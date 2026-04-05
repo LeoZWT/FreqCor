@@ -22,7 +22,8 @@ def FREQCOR_Compute(Icon_sel, Rcon_sel, Icosp_sel, nspec, nfreq, gss, sps,
                     FlagVM_T, FlagVM_g, FlagVM_w, FlagF_H, FlagF_g, FVM, FF, 
                     jtmin_hz, jtmax_hz, varclim, freq, freqn, freqcount, 
                     tfmin_hz, tfmax_hz, plot, outputpath, 
-                    massman_coef, tf_sonic, tf_peltola, cospec_abs_limit, run_tag=None):
+                    massman_coef, tf_sonic, tf_peltola, cospec_abs_limit, run_tag=None,
+                    resolved_plot_sections=None, plot_warning_summary=None):
     """
     Compute cut-off frequency and correction factor lookup tables.
 
@@ -95,6 +96,11 @@ def FREQCOR_Compute(Icon_sel, Rcon_sel, Icosp_sel, nspec, nfreq, gss, sps,
         Transfer function configuration for the sonic and Peltola response.
     run_tag : str, optional
         Run identifier propagated to writers/plots.
+    resolved_plot_sections : dict, optional
+        Generalized per-family plot requests resolved against the current run bundle.
+    plot_warning_summary : dict, optional
+        Mutable dispatcher-style summary used to accumulate missing, unsupported,
+        and runtime plotting warnings.
 
     Returns
     -------
@@ -130,7 +136,9 @@ def FREQCOR_Compute(Icon_sel, Rcon_sel, Icosp_sel, nspec, nfreq, gss, sps,
         FREQCOR_LUT_cof(sps, gss, classnum_first, classnum, Icon_cof, Rcon_cof, WS, WD, Zeta, 
                         meteo_df, nfreq, jtmin_hz,jtmax_hz,
                         varclim,freq,freqn,tfmin_hz,tfmax_hz,plot,
-                        outputpath, tf_peltola, run_tag)
+                        outputpath, tf_peltola, run_tag,
+                        resolved_plot_sections=resolved_plot_sections,
+                        plot_warning_summary=plot_warning_summary)
     
     # %% Correction factor computation
     # Unstable conditions
@@ -147,7 +155,9 @@ def FREQCOR_Compute(Icon_sel, Rcon_sel, Icosp_sel, nspec, nfreq, gss, sps,
                                                    classnum, classnumCF_u, nfreq,  
                                                    freq, freqn, sps, 
                                                    tf_sonic, tf_peltola,
-                                                   outputpath, plot, massman_coef, run_tag)
+                                                   outputpath, plot, massman_coef, run_tag,
+                                                   resolved_plot_sections=resolved_plot_sections,
+                                                   plot_warning_summary=plot_warning_summary)
     
     
     
@@ -165,7 +175,9 @@ def FREQCOR_Compute(Icon_sel, Rcon_sel, Icosp_sel, nspec, nfreq, gss, sps,
                                                    classnum, classnumCF_s, nfreq,  
                                                    freq, freqn, sps, 
                                                    tf_sonic, tf_peltola,
-                                                   outputpath, plot, massman_coef, run_tag)
+                                                   outputpath, plot, massman_coef, run_tag,
+                                                   resolved_plot_sections=resolved_plot_sections,
+                                                   plot_warning_summary=plot_warning_summary)
     
     return LUT_cof, classize, LUTCF_u, matsortCF_u, classizeCF_u, LUTCF_s, matsortCF_s, classizeCF_s
 

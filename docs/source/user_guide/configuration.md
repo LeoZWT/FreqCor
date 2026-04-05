@@ -109,6 +109,66 @@ The INI file is organized into sections:
   - `plot_aux`: additional diagnostic plots.
   - `plot_save`: save figures to `output_path` instead of interactive display.
 
+## Generalized `[PLOT_*]` sections
+
+In addition to the legacy `plot_hh`, `plot_main`, and `plot_aux` switches, FREQCOR can read
+family-specific plotting sections:
+
+- `[PLOT_HH]`
+- `[PLOT_INDIVIDUAL]`
+- `[PLOT_MEAN_COSP]`
+- `[PLOT_TF]`
+- `[PLOT_FILTERING]`
+- `[PLOT_CF]`
+- `[PLOT_LUT]`
+
+Each section accepts:
+
+- `enabled`
+  - `0`: disable the family explicitly.
+  - `1`: enable the family explicitly.
+
+- `spectral_vars`
+  - Comma-separated semantic spectral names such as `u`, `ts`, `co2`, `h2o`, `ch4`.
+
+- `cospectral_vars`
+  - Comma-separated semantic cospectral names such as `w_ts`, `w_co2`, `w_h2o`, `w_ch4`.
+
+Rules and behavior:
+
+- When a `[PLOT_*]` section is absent, FREQCOR falls back to the legacy `plot_hh` /
+  `plot_main` / `plot_aux` flags.
+- When a `[PLOT_*]` section is present, it overrides the corresponding legacy family enablement
+  while keeping `plot_save` unchanged.
+- Variables are validated against the plotting registry. Unknown names raise a configuration
+  error. Known-but-incompatible names are skipped with a warning.
+- If `spectral_vars` or `cospectral_vars` is omitted for an enabled section, FREQCOR requests
+  all compatible variables available in that mode.
+- Requested variables that are not available in the current run are skipped and summarized at
+  the end of the run.
+
+Current phase support:
+
+- Generalized per-variable dispatch is wired for `[PLOT_INDIVIDUAL]`, `[PLOT_MEAN_COSP]`,
+  `[PLOT_TF]`, and `[PLOT_CF]`.
+- In the current LUT-based compute path, those families still render only the active target
+  variable for the run; additional requested variables are skipped and reported in the warning
+  summary.
+- `[PLOT_HH]`, `[PLOT_FILTERING]`, and `[PLOT_LUT]` are parsed now for forward compatibility,
+  but their rendering still follows the existing legacy plotting path in the current phase.
+
+Example:
+
+```ini
+[PLOT_MEAN_COSP]
+enabled = 1
+cospectral_vars = w_co2, w_h2o
+
+[PLOT_TF]
+enabled = 1
+cospectral_vars = w_co2
+```
+
 - Vitale QC integration
   - `vitale_qc_flags`
     - `0`: use internal VM/F quality thresholds.

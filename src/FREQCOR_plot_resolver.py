@@ -90,6 +90,7 @@ def _resolve_mode_requests(family_name, mode_name, requested_variables, plot_bun
     draw_entries = []
     family_warnings = {
         "missing_variables": [],
+        "missing_records": [],
         "unsupported_variables": [],
     }
 
@@ -124,8 +125,15 @@ def _resolve_mode_requests(family_name, mode_name, requested_variables, plot_bun
             continue
 
         if variable_name not in plot_bundle.get(mode_name, {}):
+            record = {
+                "family": family_name,
+                "mode": mode_name,
+                "variable": variable_name,
+            }
             family_warnings["missing_variables"].append(variable_name)
+            _append_unique(family_warnings["missing_records"], record)
             _append_unique(warnings_out["missing_variables"], variable_name)
+            _append_unique(warnings_out["missing_records"], record)
             continue
 
         resolved_variables.append(variable_name)
@@ -146,6 +154,7 @@ def resolve_plot_requests(plot_requests, plot_bundle):
     resolved = {}
     warnings_out = {
         "missing_variables": [],
+        "missing_records": [],
         "unsupported_variables": [],
         "by_family": {},
     }
@@ -164,6 +173,7 @@ def resolve_plot_requests(plot_requests, plot_bundle):
             },
             "warnings": {
                 "missing_variables": [],
+                "missing_records": [],
                 "unsupported_variables": [],
             },
         }
@@ -190,6 +200,9 @@ def resolve_plot_requests(plot_requests, plot_bundle):
             resolved_family["draw"]["cospectral"] = cospectral_draw
             resolved_family["warnings"]["missing_variables"] = (
                 spectral_warnings["missing_variables"] + cospectral_warnings["missing_variables"]
+            )
+            resolved_family["warnings"]["missing_records"] = (
+                spectral_warnings["missing_records"] + cospectral_warnings["missing_records"]
             )
             resolved_family["warnings"]["unsupported_variables"] = (
                 spectral_warnings["unsupported_variables"] + cospectral_warnings["unsupported_variables"]

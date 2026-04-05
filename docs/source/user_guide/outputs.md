@@ -63,6 +63,21 @@ This is the main half-hourly output time series. In the example output it includ
 When plotting is enabled, FREQCOR generates diagnostic figures to help evaluate selection steps, transfer
 function fitting, LUT construction, and correction-factor behavior.
 
+With the generalized plotting sections, one requested variable produces one figure file. The generated
+basename follows:
+
+- `<plot-family>__<mode>__<variable>__<run_tag>`
+
+Examples:
+
+- `plot_mean_cosp__cospectral__w_co2__BE-Lon__co2__cosp__...`
+- `plot_cf__cospectral__w_h2o__unst__BE-Lon__h2o__cosp__...`
+
+In the current phase, this per-variable naming is used for the generalized families that are already
+wired to the dispatcher: `PLOT_INDIVIDUAL`, `PLOT_MEAN_COSP`, `PLOT_TF`, and `PLOT_CF`.
+For LUT-backed families, figures are still limited to the active target variable of the run; other
+requested variables appear in the warning summary instead of aborting the workflow.
+
 The following figures are shown from the example BE-Lon CO2 cospectral run.
 
 ### Individual (co)spectra
@@ -95,3 +110,23 @@ These figures show the correction factors as a function of wind speed for stable
 ![Correction factors vs wind speed (stable) (example output)](../_static/example_outputs/5_CF_vs_ws__st__BE-Lon__co2__cosp__all__260324T2302.png)
 
 ![Correction factors vs wind speed (unstable) (example output)](../_static/example_outputs/5_CF_vs_ws__unst__BE-Lon__co2__cosp__all__260324T2302.png)
+
+## Plot warning summary
+
+When generalized plot requests contain missing or unsupported variables, FREQCOR does not abort the run.
+Instead, it writes a plain-text summary next to the other outputs:
+
+- `7_plot_warnings__<site>__<gas>__<mode>__... .txt`
+
+Typical entries look like:
+
+```text
+Missing plotting variables:
+- PLOT_HH: h2o
+
+Unsupported plotting variables:
+- PLOT_CF cospectral: w_ch4 (unsupported in current phase)
+```
+
+The same summary is also printed at the end of the run so missing plot variables are easy to spot in
+batch runs.

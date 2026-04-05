@@ -9,7 +9,7 @@ import FREQCOR_functions as fqfct
 
 def FREQCOR_write_outputs(gss, LUT_cof, LUTCF_u, LUTCF_s, outputpath, meteo_df, FccorL, FccorG,
                           freqn, WS, WD, Zeta, sps, CF_L, 
-                          CF_G, CFHL, config, run_tag=None):
+                          CF_G, CFHL, config, run_tag=None, plot_warning_summary=None):
     """
     Write FREQCOR outputs to disk.
 
@@ -57,6 +57,9 @@ def FREQCOR_write_outputs(gss, LUT_cof, LUTCF_u, LUTCF_s, outputpath, meteo_df, 
         Run configuration to write back to disk.
     run_tag : str
         Run identifier used to generate output filenames.
+    plot_warning_summary : dict, optional
+        Dispatcher-style plot warning summary that can be printed and written next
+        to the other run outputs.
 
     Returns
     -------
@@ -71,6 +74,71 @@ def FREQCOR_write_outputs(gss, LUT_cof, LUTCF_u, LUTCF_s, outputpath, meteo_df, 
     if not run_tag:
         raise ValueError("run_tag is required for output naming")
     run_suffix = run_tag
+
+    def _warning_block(summary):
+        if not summary:
+            return {}
+        return summary.get("warnings", summary)
+
+    def _format_reason(record):
+        if record.get("message"):
+            return record["message"]
+        return {
+            "phase": "unsupported in current phase",
+            "family": "unsupported for this plot family",
+            "mode": "wrong plot mode",
+            "unknown": "unknown plot variable",
+            "missing_handler": "no plot handler registered",
+        }.get(record.get("reason"), record.get("reason", ""))
+
+    def _format_record_line(record):
+        label = f"- {record.get('family', 'UNKNOWN')}"
+        if record.get("mode"):
+            label += f" {record['mode']}"
+        if record.get("variable"):
+            label += f": {record['variable']}"
+        reason = _format_reason(record)
+        if reason:
+            label += f" ({reason})"
+        return label
+
+    def _missing_records(warnings_block):
+        records = warnings_block.get("missing_records", [])
+        if records:
+            return records
+
+        derived = []
+        for family_name, family_bucket in warnings_block.get("by_family", {}).items():
+            for variable_name in family_bucket.get("missing_variables", []):
+                derived.append({"family": family_name, "variable": variable_name})
+        return derived
+
+    def _build_warning_text(summary):
+        warnings_block = _warning_block(summary)
+        if not warnings_block:
+            return ""
+
+        sections = []
+        missing_records = _missing_records(warnings_block)
+        if missing_records:
+            sections.append("Missing plotting variables:")
+            sections.extend(_format_record_line(record) for record in missing_records)
+
+        unsupported_records = warnings_block.get("unsupported_variables", [])
+        if unsupported_records:
+            if sections:
+                sections.append("")
+            sections.append("Unsupported plotting variables:")
+            sections.extend(_format_record_line(record) for record in unsupported_records)
+
+        runtime_records = warnings_block.get("runtime", [])
+        if runtime_records:
+            if sections:
+                sections.append("")
+            sections.append("Plotting runtime warnings:")
+            sections.extend(_format_record_line(record) for record in runtime_records)
+
+        return "\n".join(sections)
     
     # --- Flux and meteorological data ---
     meteo_df.Fc.name = 'FCuncor'
@@ -147,4 +215,13 @@ def FREQCOR_write_outputs(gss, LUT_cof, LUTCF_u, LUTCF_s, outputpath, meteo_df, 
     config_path = os.path.join(outputpath, f"0_run_input__{run_suffix}.ini")
     with open(config_path, 'w') as configfile:
         config.write(configfile)
+
+    warning_text = _build_warning_text(plot_warning_summary)
+    if warning_text:
+        warning_path = os.path.join(outputpath, f"7_plot_warnings__{run_suffix}.txt")
+        with open(warning_path, "w", encoding="utf-8") as warning_file:
+            warning_file.write(warning_text + "\n")
+        print("Plot warning summary:")
+        print(warning_text)
+        print(f"Outputs: {os.path.basename(warning_path)}")
 

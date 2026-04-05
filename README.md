@@ -6,6 +6,7 @@ It produces:
 
 - cut-off frequency look-up tables (LUTs), and
 - correction factor LUTs (stable/unstable), which can then be applied to half-hourly flux time series.
+- configurable generalized plot requests with per-variable figure naming and end-of-run warning summaries.
 
 Two types of inputs are currently supported: (i) outputs from an EddyPro run (binned (co)spectra and the full_output file), or (ii) outputs from the GEddySoft software (https://github.com/BernardHeinesch/GEddySoft).
 
@@ -50,6 +51,8 @@ pip install -r requirements.txt
    - Run `FREQCOR_Start.py`.
 
 Outputs are written under `examples/output/` (or under the `output_path` configured in the INI file).
+The example INI also contains commented `[PLOT_*]` sections that show how to request generalized
+per-variable plots without changing the legacy example run.
 
 ## Example dataset
 

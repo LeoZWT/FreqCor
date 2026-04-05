@@ -9,7 +9,11 @@ from datetime import datetime
 import numpy as np
 import os
 import pandas as pd
-from FREQCOR_plot_dispatch import dispatch_plot_requests, merge_dispatch_summary
+from FREQCOR_plot_dispatch import (
+    dispatch_plot_requests,
+    filter_enabled_family_requests,
+    merge_dispatch_summary,
+)
 
 # Custom exception class for FREQCOR_LUT_cof errors
 class FREQCORLUTCofError(Exception):
@@ -407,46 +411,44 @@ def FREQCOR_LUT_cof(sps, gss, classnum_first, classnum_ws, Icon_cof, Rcon_cof, W
                 
             LUT_cof[jc] = lut_cof_temp
         
-            if resolved_plot_sections is not None:
+            dispatch_requests = filter_enabled_family_requests(
+                resolved_plot_sections,
+                ('PLOT_TF', 'PLOT_MEAN_COSP'),
+            )
+            if dispatch_requests:
                 norm_range=[jtmin_hz, jtmax_hz]
                 jc_pad = len(str(classnum_first))
                 class_run_tag = f"wd{jc:0{jc_pad}d}__{run_tag}"
-                dispatch_requests = {
-                    family_name: resolved_plot_sections[family_name]
-                    for family_name in ('PLOT_TF', 'PLOT_MEAN_COSP')
-                    if family_name in resolved_plot_sections
-                }
-                if dispatch_requests:
-                    dispatch_summary = dispatch_plot_requests(
-                        dispatch_requests,
-                        run_tag=class_run_tag,
-                        plot_handlers={
-                            'PLOT_TF': lambda **kwargs: render_lut_cof_tf_plot(
-                                gss=gss,
-                                tf_peltola=tf_peltola,
-                                plot=plot,
-                                outputpath=outputpath,
-                                norm_range=norm_range,
-                                denoising=denoising,
-                                all_tf_data=all_tf_data,
-                                jrh_class=jc,
-                                **kwargs,
-                            ),
-                            'PLOT_MEAN_COSP': lambda **kwargs: render_lut_cof_mean_cosp_plot(
-                                gss=gss,
-                                freq=freq,
-                                denoising=denoising,
-                                zL=zL,
-                                sps=sps,
-                                plot=plot,
-                                outputpath=outputpath,
-                                all_cosp_data=all_cosp_data,
-                                jrh_class=jc,
-                                **kwargs,
-                            ),
-                        },
-                    )
-                    merge_dispatch_summary(plot_warning_summary, dispatch_summary)
+                dispatch_summary = dispatch_plot_requests(
+                    dispatch_requests,
+                    run_tag=class_run_tag,
+                    plot_handlers={
+                        'PLOT_TF': lambda **kwargs: render_lut_cof_tf_plot(
+                            gss=gss,
+                            tf_peltola=tf_peltola,
+                            plot=plot,
+                            outputpath=outputpath,
+                            norm_range=norm_range,
+                            denoising=denoising,
+                            all_tf_data=all_tf_data,
+                            jrh_class=jc,
+                            **kwargs,
+                        ),
+                        'PLOT_MEAN_COSP': lambda **kwargs: render_lut_cof_mean_cosp_plot(
+                            gss=gss,
+                            freq=freq,
+                            denoising=denoising,
+                            zL=zL,
+                            sps=sps,
+                            plot=plot,
+                            outputpath=outputpath,
+                            all_cosp_data=all_cosp_data,
+                            jrh_class=jc,
+                            **kwargs,
+                        ),
+                    },
+                )
+                merge_dispatch_summary(plot_warning_summary, dispatch_summary)
             elif plot[1] == 1:
                 norm_range=[jtmin_hz, jtmax_hz]
                 jc_pad = len(str(classnum_first))
@@ -617,46 +619,44 @@ def FREQCOR_LUT_cof(sps, gss, classnum_first, classnum_ws, Icon_cof, Rcon_cof, W
             
             LUT_cof[jc]=lut_cof_temp
             
-            if resolved_plot_sections is not None:
+            dispatch_requests = filter_enabled_family_requests(
+                resolved_plot_sections,
+                ('PLOT_TF', 'PLOT_MEAN_COSP'),
+            )
+            if dispatch_requests:
                 norm_range=[jtmin_hz, jtmax_hz]
                 jc_pad = len(str(classnum_first))
                 class_run_tag = f"rh{jc:0{jc_pad}d}__{run_tag}"
-                dispatch_requests = {
-                    family_name: resolved_plot_sections[family_name]
-                    for family_name in ('PLOT_TF', 'PLOT_MEAN_COSP')
-                    if family_name in resolved_plot_sections
-                }
-                if dispatch_requests:
-                    dispatch_summary = dispatch_plot_requests(
-                        dispatch_requests,
-                        run_tag=class_run_tag,
-                        plot_handlers={
-                            'PLOT_TF': lambda **kwargs: render_lut_cof_tf_plot(
-                                gss=gss,
-                                tf_peltola=tf_peltola,
-                                plot=plot,
-                                outputpath=outputpath,
-                                norm_range=norm_range,
-                                denoising=denoising,
-                                all_tf_data=all_tf_data,
-                                jrh_class=jc,
-                                **kwargs,
-                            ),
-                            'PLOT_MEAN_COSP': lambda **kwargs: render_lut_cof_mean_cosp_plot(
-                                gss=gss,
-                                freq=freq,
-                                denoising=denoising,
-                                zL=zL,
-                                sps=sps,
-                                plot=plot,
-                                outputpath=outputpath,
-                                all_cosp_data=all_cosp_data,
-                                jrh_class=jc,
-                                **kwargs,
-                            ),
-                        },
-                    )
-                    merge_dispatch_summary(plot_warning_summary, dispatch_summary)
+                dispatch_summary = dispatch_plot_requests(
+                    dispatch_requests,
+                    run_tag=class_run_tag,
+                    plot_handlers={
+                        'PLOT_TF': lambda **kwargs: render_lut_cof_tf_plot(
+                            gss=gss,
+                            tf_peltola=tf_peltola,
+                            plot=plot,
+                            outputpath=outputpath,
+                            norm_range=norm_range,
+                            denoising=denoising,
+                            all_tf_data=all_tf_data,
+                            jrh_class=jc,
+                            **kwargs,
+                        ),
+                        'PLOT_MEAN_COSP': lambda **kwargs: render_lut_cof_mean_cosp_plot(
+                            gss=gss,
+                            freq=freq,
+                            denoising=denoising,
+                            zL=zL,
+                            sps=sps,
+                            plot=plot,
+                            outputpath=outputpath,
+                            all_cosp_data=all_cosp_data,
+                            jrh_class=jc,
+                            **kwargs,
+                        ),
+                    },
+                )
+                merge_dispatch_summary(plot_warning_summary, dispatch_summary)
             elif plot[1] == 1:
                 norm_range=[jtmin_hz, jtmax_hz]
                 jc_pad = len(str(classnum_first))

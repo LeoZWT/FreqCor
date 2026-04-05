@@ -8,7 +8,11 @@ SRC_DIR = Path(__file__).resolve().parents[1] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from FREQCOR_plot_dispatch import build_plot_filename, dispatch_plot_requests
+from FREQCOR_plot_dispatch import (
+    build_plot_filename,
+    dispatch_plot_requests,
+    filter_enabled_family_requests,
+)
 
 
 def make_resolved_requests():
@@ -186,6 +190,24 @@ class PlotDispatchTests(unittest.TestCase):
             ],
             summary["warnings"]["runtime"],
         )
+
+    def test_filter_enabled_family_requests_ignores_missing_or_disabled_lut_mean_families(self):
+        requests = {
+            "PLOT_INDIVIDUAL": {
+                "enabled": True,
+                "draw": {"spectral": [], "cospectral": []},
+                "warnings": {},
+            },
+            "PLOT_TF": {
+                "enabled": False,
+                "draw": {"spectral": [], "cospectral": []},
+                "warnings": {},
+            },
+        }
+
+        filtered = filter_enabled_family_requests(requests, ("PLOT_TF", "PLOT_MEAN_COSP"))
+
+        self.assertEqual({}, filtered)
 
 
 if __name__ == "__main__":

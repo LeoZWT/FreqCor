@@ -15,6 +15,20 @@ def build_plot_filename(family, variable, run_tag, mode):
     return f"{family_tag}__{mode_tag}__{variable_tag}__{run_tag}"
 
 
+def filter_enabled_family_requests(resolved_requests, family_names):
+    """Return only the requested families that are present and enabled."""
+
+    if not resolved_requests:
+        return {}
+
+    filtered = {}
+    for family_name in family_names:
+        family_request = resolved_requests.get(family_name)
+        if family_request and family_request.get("enabled"):
+            filtered[family_name] = family_request
+    return filtered
+
+
 def _init_family_warning_bucket():
     return {
         "missing_variables": [],
@@ -206,5 +220,6 @@ def merge_dispatch_summary(target, incoming):
 __all__ = [
     "build_plot_filename",
     "dispatch_plot_requests",
+    "filter_enabled_family_requests",
     "merge_dispatch_summary",
 ]
